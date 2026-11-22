@@ -1,0 +1,38 @@
+import * as SQLite from 'expo-sqlite';
+import * as SecureStore from 'expo-secure-store';
+import type { Article } from './sources';
+
+export type Prefs={ agencies:string[]; homeOrder:string[]; channels:Record<string,string[]>; feedAgencies:string[]; feedChannels:Record<string,string[]>; keywords:string[]; aiProvider:string; aiModel:string; aiLanguage:string; aiStyle:string };
+export const DEFAULT_PREFS:Prefs={
+ agencies:['bok','bis','fed','ecb'],homeOrder:['bok','bis','fed','ecb'],
+ channels:{bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin']},
+ feedAgencies:['bok','bis','fed','ecb'],
+ feedChannels:{bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin']},
+ keywords:['인플레이션','통화정책','inflation','monetary policy'],
+ aiProvider:'openai',aiModel:'gpt-4.1-mini',aiLanguage:'한국어',aiStyle:'핵심 3문장'
+};
+let dbPromise:Promise<SQLite.SQLiteDatabase>|undefined;
+export async function db(){
+ if(!dbPromise)dbPromise=(async()=>{
+  const conn=await SQLite.openDatabaseAsync('econbrief.db');
+  await conn.execAsync("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY,agency TEXT,channel TEXT,title TEXT,description TEXT,url TEXT,date TEXT,author TEXT); CREATE TABLE IF NOT EXISTS bookmarks(id TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS summaries(id TEXT PRIMARY KEY,model TEXT,body TEXT);");
+  return conn;
+ })();return dbPromise;
+}
+export async function loadPrefs():Promise<Prefs>{
+ const conn=await db();const row=await conn.getFirstAsync<{value:string}>("SELECT value FROM settings WHERE key='prefs'");
+ if(!row)return DEFAULT_PREFS;
+ try{const parsed=JSON.parse(row.value);return {...DEFAULT_PREFS,...parsed};}catch{return DEFAULT_PREFS;}
+}
+export async function savePrefs(v:Prefs){const conn=await db();await conn.runAsync("INSERT OR REPLACE INTO settings(key,value) VALUES('prefs',?)",JSON.stringify(v));}
+export async function loadArticles():Promise<Article[]>{return (await db()).getAllAsync<Article>('SELECT * FROM items ORDER BY date DESC LIMIT 1500');}
+export async function saveArticles(items:Article[]){
+ const conn=await db();
+ await conn.withTransactionAsync(async()=>{for(const a of items) await conn.runAsync('INSERT OR REPLACE INTO items(id,agency,channel,title,description,url,date,author) VALUES(?,?,?,?,?,?,?,?)',a.id,a.agency,a.channel,a.title,a.description,a.url,a.date,a.author);});
+}
+export async function bookmarkIds(){const rows=await (await db()).getAllAsync<{id:string}>('SELECT id FROM bookmarks');return rows.map(x=>x.id);}
+export async function setBookmark(id:string,enabled:boolean){const conn=await db();if(enabled)await conn.runAsync('INSERT OR IGNORE INTO bookmarks(id) VALUES(?)',id);else await conn.runAsync('DELETE FROM bookmarks WHERE id=?',id);}
+export async function saveKey(key:string){if(key.trim())await SecureStore.setItemAsync('econbrief-ai-api-key',key.trim());else await SecureStore.deleteItemAsync('econbrief-ai-api-key');}
+export async function getKey(){return (await SecureStore.getItemAsync('econbrief-ai-api-key'))||'';}
+export async function readSummary(id:string):Promise<string|undefined>{return (await (await db()).getFirstAsync<{body:string}>('SELECT body FROM summaries WHERE id=?',id))?.body;}
+export async function writeSummary(id:string,model:string,body:string){await (await db()).runAsync('INSERT OR REPLACE INTO summaries(id,model,body) VALUES(?,?,?)',id,model,body);}

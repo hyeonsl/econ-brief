@@ -12,8 +12,9 @@
     }
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx",
+    "src/app/index.tsx",
+    "src/app/_layout.tsx",
+    "src/lib/**/*.ts",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
   ]

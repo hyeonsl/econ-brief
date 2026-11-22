@@ -1,56 +1,56 @@
-# Welcome to your Expo app 👋
+# EconBrief — Android-first Research Reader
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+React Native / Expo SDK 58 prototype with **no application backend**. The device fetches public research feeds directly and stores the user's preferences and bookmarks locally.
 
-## Get started
+## Navigation
 
-1. Install dependencies
+- **홈**: EconBrief title and search action, horizontally scrollable Today + subscribed agency tabs, '+' agency management with reorder controls, optional channel filter. Today displays all home subscriptions sorted by publication date.
+- **피드**: separately customized agency/channel subscriptions, keyword filtering and saved/bookmarked articles. The feed settings action opens institution/type selection, keyword management and AI settings pages.
+- **메뉴**: shortcuts to home institution order, feed settings, keywords, optional AI configuration, and information.
 
-   ```bash
-   npm install
-   ```
+## Sources (initial)
 
-2. Start the app
+| Agency | Channels | Access |
+|---|---|---|
+| Bank of Korea | BOK Issue Notes, Economic Outlook, BOK Research | public RSS |
+| Bank for International Settlements | BIS and FSI Publications | public RSS 1.0 RDF |
+| Federal Reserve | FEDS, IFDP, FEDS Notes | public RSS |
+| European Central Bank | Working Papers, Research Bulletin | public RSS |
 
-   ```bash
-   npx expo start
-   ```
+The real feed URLs are configured in `src/lib/sources.ts`. Each agency can have a separate adapter and native publication categories, while the unified local item model remains shared.
 
-In the output, you'll find options to open the app in a
+## Tech
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- React Native + Expo Router + TypeScript
+- `fast-xml-parser`: RSS 2.0 / Atom / RDF RSS 1.0 conversion
+- `expo-sqlite`: local research entries, settings, bookmarks, and AI summary cache
+- `expo-secure-store`: opt-in OpenAI API key storage
+- User-initiated AI summary: OpenAI Chat Completions; excerpt/abstract-based only
+- Remote source failures are isolated by channel and presented without blocking cached articles
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Run
 
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```powershell
+npm install
+npx tsc --noEmit
+node verify-feeds.cjs
+npx expo export --platform android
+npx expo run:android --device
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Android Studio and Android SDK are required for native builds. The default PDF action opens the official source URL; an embedded PDF smart reader is **not** implemented yet.
 
-### Other setup steps
+## Important limits
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+- The application has no continuous server-side crawling and does not guarantee instant push notifications.
+- The user may incur charges from their own AI provider. No OpenAI key is bundled.
+- RSS item descriptions are not necessarily full papers. AI labels summarize the provided abstract/excerpt, not the full PDF.
+- RSS/API availability, rate limits, published categories, and copyright vary by institution. Do not redistribute full papers automatically.
+- Background sync, PDF extraction, cross-device sync, provider-independent AI APIs, and automatic semantic keyword expansion are deferred.
+- User's private API key is intentionally excluded from exported settings and source code.
 
-## Learn more
+## Prototype QA
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Public representative RSS probes: BOK, BIS, Fed, ECB Working Papers, ECB Research Bulletin; all responded with nonempty entries on Nov 22, 2026.
+- TypeScript strict compilation and Expo Android JS export are available.
+- Device runtime validation requires the Android emulator or a connected Android phone.
