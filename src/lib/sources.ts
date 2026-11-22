@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 
-export type Channel = { id:string; name:string; nameEn?:string; url:string };
+export type Channel = { id:string; name:string; nameEn?:string; url:string; format?:'rss'|'worldbank'; docType?:string };
 export type Agency = { id:string; name:string; nameEn?:string; short:string; channels:Channel[] };
 export type Article = { id:string; agency:string; channel:string; title:string; description:string; url:string; date:string; author:string; imageUrl?:string; pdfUrl?:string };
 
@@ -33,6 +33,11 @@ export const AGENCIES:Agency[] = [
   {id:'bulletin',name:'경제 분석',nameEn:'Bulletin',url:'https://www.rba.gov.au/rss/rss-cb-bulletin.xml'},
   {id:'stability',name:'금융안정보고서',nameEn:'Financial Stability Review',url:'https://www.rba.gov.au/rss/rss-cb-fsr.xml'},
   {id:'outlook',name:'통화정책보고서',nameEn:'Statement on Monetary Policy',url:'https://www.rba.gov.au/rss/rss-cb-smp.xml'}
+ ]},
+ {id:'worldbank',name:'세계은행',nameEn:'World Bank',short:'World Bank',channels:[
+  {id:'working',name:'정책연구논문',nameEn:'Policy Research Working Papers',format:'worldbank',docType:'Policy Research Working Paper',url:'https://search.worldbank.org/api/v3/wds'},
+  {id:'country',name:'국가경제분석',nameEn:'Country Economic Memoranda',format:'worldbank',docType:'Country Economic Memorandum',url:'https://search.worldbank.org/api/v3/wds'},
+  {id:'development',name:'세계개발보고서',nameEn:'World Development Reports',format:'worldbank',docType:'World Development Report',url:'https://search.worldbank.org/api/v3/wds'}
  ]},
  {id:'snb',name:'스위스 중앙은행',nameEn:'Swiss National Bank',short:'SNB',channels:[
   {id:'research',name:'연구논문',nameEn:'Working Papers',url:'https://www.snb.ch/public/rss/en/papers'},
@@ -114,7 +119,60 @@ export function parseFeed(xml:string,agency:Agency,channel:Channel):Article[]{
   return {id:agency.id+':'+channel.id+':'+(val(e.guid)||val(e.id)||url||title),agency:agency.id,channel:channel.id,title,description:safe(val(e.description||e.summary||e.content||e.encoded||'')),url,imageUrl,pdfUrl,date:Number.isFinite(time)?new Date(time).toISOString():'',author:val(e.author?.name||e.creator||e.author||'')};
  }).filter((x:Article)=>x.title.length>0&&x.url.startsWith('https://'));
 }
+// World Bank publishes research through a JSON search API instead of per-series RSS.
+const worldBankUrl=(value:unknown):string=>{
+ if(typeof value!=='string'||!value.trim())return '';
+ try{
+  const u=new URL(value.trim());
+  if(u.protocol==='http:')u.protocol='https:';
+  return u.protocol==='https:'&&(u.hostname==='worldbank.org'||u.hostname.endsWith('.worldbank.org'))&&!u.username&&!u.password?u.toString():'';
+ }catch{return '';}
+};
+export function parseWorldBankDocuments(data:unknown,agency:Agency,channel:Channel):Article[]{
+ const result=data as {documents?:Record<string,any>};
+ if(!result||typeof result.documents!=='object'||!result.documents)return [];
+ return Object.entries(result.documents).flatMap(([key,record]):Article[]=>{
+  if(!record||typeof record!=='object'||Array.isArray(record))return [];
+  if(channel.docType&&record.docty!==channel.docType)return [];
+  const title=record.display_title==null?'':safe(String(record.display_title));
+  const url=worldBankUrl(record.url)||worldBankUrl(record.pdfurl);
+  if(!title||!url)return [];
+  // The official World Bank API returns a redirecting PDF host. Use its
+  // final official documents1 host directly for native Android downloads.
+  const rawPdf=worldBankUrl(record.pdfurl);
+  const pdfUrl=rawPdf?rawPdf.replace('https://documents.worldbank.org/','https://documents1.worldbank.org/'):undefined;
+  const abstractValue=record.abstracts;
+  const rawAbstract=typeof abstractValue==='string'?abstractValue:
+   abstractValue&&typeof abstractValue==='object'?(abstractValue['cdata!']||abstractValue['#text']||abstractValue.text||''):'';
+  const description=safe(typeof rawAbstract==='string'?rawAbstract:'');
+  const rawDate=typeof record.docdt==='string'?record.docdt:'';
+  const ms=Date.parse(rawDate);
+  const id=String(record.id||key);
+  return [{id:agency.id+':'+channel.id+':'+id,agency:agency.id,channel:channel.id,title,description,url,pdfUrl,
+   date:Number.isFinite(ms)?new Date(ms).toISOString():'',author:'World Bank'}];
+ });
+}
+export async function fetchWorldBankChannel(agency:Agency,channel:Channel):Promise<Article[]>{
+ if(!channel.docType)throw new Error('World Bank document type missing');
+ const url=new URL(channel.url);
+ url.searchParams.set('format','json');
+ url.searchParams.set('rows','30');
+ url.searchParams.set('os','0');
+ url.searchParams.set('fl','docdt,docty,abstracts,pdfurl,lang');
+ url.searchParams.set('docty_exact',channel.docType);
+ url.searchParams.set('enddate',new Date().toISOString().slice(0,10));
+ const abort=new AbortController();
+ const timer=setTimeout(()=>abort.abort(),18000);
+ try{
+  const response=await fetch(url.toString(),{signal:abort.signal,headers:{Accept:'application/json'}});
+  if(!response.ok)throw new Error('World Bank API HTTP '+response.status);
+  const data=await response.json();
+  if(!data||!data.documents||!Number.isFinite(Number(data.total)))throw new Error('Invalid World Bank API response');
+  return parseWorldBankDocuments(data,agency,channel);
+ }finally{clearTimeout(timer);}
+}
 export async function fetchChannel(agency:Agency,channel:Channel):Promise<Article[]>{
+ if(channel.format==='worldbank')return fetchWorldBankChannel(agency,channel);
  const abort=new AbortController();
  const timer=setTimeout(()=>abort.abort(),12000);
  try {

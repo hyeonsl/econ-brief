@@ -83,7 +83,8 @@ async function saveWebpage(article:Article,html:string,url:string){
 }
 async function doSaveOriginal(article:Article,onProgress?:(loaded:number,total:number)=>void):Promise<OfflineOriginal>{
  const existing=await getOfflineOriginal(article.id);
- if(existing)return existing;
+ // A readable text fallback must not prevent a later available PDF from replacing it.
+ if(existing&&!(existing.kind==='page'&&article.pdfUrl))return existing;
  const page=safeDocumentUrl(article.url);
  if(!page)throw new Error('Official source URL is not a secure HTTPS address.');
  const directPdf=article.pdfUrl&&safeDocumentUrl(article.pdfUrl,page);
@@ -95,8 +96,14 @@ async function doSaveOriginal(article:Article,onProgress?:(loaded:number,total:n
  }
  let pdfError:unknown;
  if(candidate){
-  try{return await downloadPdf(article,candidate,onProgress);}
-  catch(e){pdfError=e;}
+  try{
+   const pdf=await downloadPdf(article,candidate,onProgress);
+   // Replace obsolete text snapshots when the official PDF becomes available.
+   if(existing?.kind==='page'){
+    try{const previous=fileFor(existing.filename);if(previous.exists)previous.delete();}catch{}
+   }
+   return pdf;
+  }catch(e){pdfError=e;}
  }
  if(!html&&!looksLikePdfUrl(page)){
   try{const landing=await pageResponse(page);html=landing.html;}catch(e){if(!pdfError)pdfError=e;}

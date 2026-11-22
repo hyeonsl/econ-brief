@@ -3,7 +3,7 @@ import {Pressable,ScrollView,Switch,Text,TextInput,View} from 'react-native';
 import {Feather} from '@expo/vector-icons';
 import {AGENCIES} from '../lib/sources';
 import {PROVIDERS,AI_DEFAULT_MODELS,type AIProvider} from '../lib/ai';
-import type {Prefs} from '../lib/storage';
+import type {Prefs,ReadingMode} from '../lib/storage';
 import {agencyLabel,channelLabel,t,type Locale,type MessageKey} from '../lib/i18n';
 import type {Palette,Appearance,TextSize} from './palette';
 import {ACCENT_OPTIONS} from './palette';
@@ -98,6 +98,18 @@ export function PreferenceSettings({prefs,p,onBack,onUpdate}: {prefs:Prefs;p:Pal
   style={{flex:1,borderRadius:12,borderWidth:1,borderColor:lang===l?p.accent:p.border,paddingVertical:12,backgroundColor:lang===l?p.accentFaint:p.background,alignItems:'center'}}>
   <Text style={{fontSize:15,fontWeight:'800',color:lang===l?p.accent:p.text}}>{l==='ko'?'한국어':'English'}</Text>
  </Pressable>)}
+ </View>
+ <KeyValueLabel title={t(lang,'readingMode')} description={t(lang,'readingModeHelp')} p={p}/>
+ <View style={{flexDirection:'row',gap:10,marginBottom:23}}>
+ {(['abstract','original'] as ReadingMode[]).map(mode=>{
+  const selected=prefs.readingMode===mode;
+  return <Pressable key={mode} accessibilityRole="radio" accessibilityState={{checked:selected}}
+   onPress={()=>onUpdate({readingMode:mode})}
+   style={{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,paddingHorizontal:8,paddingVertical:13,borderRadius:12,borderWidth:1,borderColor:selected?p.accent:p.border,backgroundColor:selected?p.accentFaint:p.surface}}>
+   <Feather name={mode==='abstract'?'file-text':'book-open'} size={17} color={selected?p.accent:p.text}/>
+   <Text style={{fontSize:12.5,fontWeight:'700',color:selected?p.accent:p.text}}>{t(lang,mode==='abstract'?'readingAbstract':'readingOriginal')}</Text>
+  </Pressable>;
+ })}
  </View>
  <KeyValueLabel title={t(lang,'appearance')} p={p}/>
  <View style={{flexDirection:'row',borderWidth:1,borderColor:p.border,borderRadius:28,overflow:'hidden',height:47,marginBottom:28}}>

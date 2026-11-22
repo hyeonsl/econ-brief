@@ -48,8 +48,6 @@ export default function EconBrief(){
  const [detail,setDetail]=useState<Article|null>(null);
  const [reader,setReader]=useState<{article:Article;original:OfflineOriginal|null;mode:'offline'|'web'|'loading'}|null>(null);
  const readerRequest=useRef(0);
- const [offlineCopies,setOfflineCopies]=useState<Record<string,OfflineOriginal>>({});
- const [downloadBusy,setDownloadBusy]=useState<Record<string,boolean>>({});
  const [apiKey,setApiKey]=useState('');
  const [aiBusy,setAiBusy]=useState(false);
  const [summary,setSummary]=useState('');
@@ -150,31 +148,7 @@ export default function EconBrief(){
   return()=>sub.remove();
  },[reader,detail,page,tab,backStack]);
  const switchTab=(next:Tab)=>{readerRequest.current+=1;setTab(next);setPage('main');setBackStack([]);setDetail(null);setReader(null);expandHeader();};
- const [downloadProgress,setDownloadProgress]=useState<Record<string,string>>({});
- const ensureOriginal=async(a:Article):Promise<OfflineOriginal>=>{
-  setDownloadBusy(current=>({...current,[a.id]:true}));
-  try{
-   const original=await saveOfflineOriginal(a,(loaded,total)=>{
-    if(total>0)setDownloadProgress(current=>({...current,[a.id]:Math.min(100,Math.floor(loaded/total*100))+'%'}));
-   });
-   setOfflineCopies(current=>({...current,[a.id]:original}));
-   return original;
-  }finally{
-   setDownloadBusy(current=>({...current,[a.id]:false}));
-   setDownloadProgress(current=>{const next={...current};delete next[a.id];return next;});
-  }
- };
- const downloadAndOpen=async(a:Article)=>{
-  try{
-   const original=await ensureOriginal(a);
-   setReader({article:a,original,mode:'offline'});
-  }catch(e){
-   Alert.alert(tr('originalError'),String(e instanceof Error?e.message:e),[
-    {text:tr('close'),style:'cancel'},
-    {text:tr('openWebInApp'),onPress:()=>setReader({article:a,original:null,mode:'web'})}
-   ]);
-  }
- };
+ const ensureOriginal=(a:Article):Promise<OfflineOriginal>=>saveOfflineOriginal(a);
  const toggleSaved=async(id:string)=>{
   const next=!saved.includes(id);
   try{
@@ -188,7 +162,6 @@ export default function EconBrief(){
  };
  const openDetail=async(a:Article)=>{
   setDetail(a);setSummary('');
-  getOfflineOriginal(a.id).then(o=>{if(o)setOfflineCopies(current=>({...current,[a.id]:o}));}).catch(()=>{});
   try{setSummary((await readSummary(a.id,prefs.aiProvider,prefs.aiModel.trim()||AI_DEFAULT_MODELS[prefs.aiProvider]))||'');}catch{}
  };
  const openPublication=async(a:Article)=>{
@@ -200,7 +173,6 @@ export default function EconBrief(){
    cached=await getOfflineOriginal(a.id);
    if(token!==readerRequest.current)return;
    if(cached?.kind==='pdf'){
-    setOfflineCopies(current=>({...current,[a.id]:cached!}));
     setReader({article:a,original:cached,mode:'offline'});
     return;
    }
@@ -271,7 +243,7 @@ export default function EconBrief(){
    </View>}
    renderItem={({item,index})=><ArticleRow article={item} p={p} featured={highlightTop&&index<2} bookmarked={saved.includes(item.id)}
      showExcerpt={prefs.showExcerpts} textSize={prefs.textSize} locale={lang}
-     onOpen={()=>void openPublication(item)} onBookmark={()=>void toggleSaved(item.id)} onMore={()=>moreOptions(item)}/>}
+     onOpen={()=>void (prefs.readingMode==='abstract'?openDetail(item):openPublication(item))} onBookmark={()=>void toggleSaved(item.id)} onMore={()=>moreOptions(item)}/>}
   />
   {overlay||null}
   </View>
@@ -365,14 +337,6 @@ export default function EconBrief(){
    <Divider p={p}/>
    <KeyValueLabel title={tr('abstractTitle')} p={p}/>
    <Text style={{fontSize:Math.max(15,articleFontSize(prefs.textSize)-1),lineHeight:articleFontSize(prefs.textSize)*1.6,color:p.text}}>{detail.description?formatAbstractForReading(detail.description):tr('noAbstract')}</Text>
-   <View style={{marginTop:24}}>
-    <Pressable accessibilityRole="button" disabled={!!downloadBusy[detail.id]} onPress={()=>void downloadAndOpen(detail)}
-     style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,paddingVertical:14,borderRadius:10,borderWidth:1,borderColor:p.accent,backgroundColor:p.accentFaint,opacity:downloadBusy[detail.id]?0.65:1}}>
-     {downloadBusy[detail.id]?<ActivityIndicator color={p.accent} size="small"/>:<Feather name={offlineCopies[detail.id]?'book-open':'download'} size={19} color={p.accent}/>}
-     <Text style={{color:p.accent,fontSize:15,fontWeight:'800'}}>{downloadBusy[detail.id]?tr('originalDownloading')+(downloadProgress[detail.id]?' '+downloadProgress[detail.id]:''):tr(offlineCopies[detail.id]?'originalSaved':'originalDownload')}</Text>
-    </Pressable>
-    <Text style={{fontSize:12,color:p.muted,marginTop:9,lineHeight:19}}>{tr(offlineCopies[detail.id]?'originalSavedHint':'originalLarge')}</Text>
-   </View>
    <View style={{marginTop:32,borderTopWidth:1,borderTopColor:p.border,paddingTop:21}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Feather name="cpu" size={22} color={p.accent}/><Text style={{fontSize:19,fontWeight:'800',color:p.text}}>{tr('aiHelper')}</Text></View>
     <Text style={{fontSize:12,lineHeight:20,color:p.muted,marginVertical:12}}>{tr('aiExcerptNotice')}</Text>
@@ -390,7 +354,7 @@ export default function EconBrief(){
   if(detail)return detailScreen;
   if(page==='main')return tab==='home'?homeScreen:tab==='feed'?feedScreen:menuScreen;
   if(page==='feedSettings')return <FeedSettings prefs={prefs} p={p} onBack={goBack} onOpen={navigate}/>;
-  if(page==='sourcesHome'||page==='sourcesFeed')return <SourceSettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs} feed={page==='sourcesFeed'}/>;
+  if(page==='sourcesHome'||page==='sourcesFeed')return <SourceSettings prefs={prefs} p={p} onBack={()=>{goBack();void refresh(prefs);}} onUpdate={updatePrefs} feed={page==='sourcesFeed'}/>;
   if(page==='keywords')return <KeywordSettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs}/>;
   if(page==='preferences')return <PreferenceSettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs}/>;
   if(page==='ai')return <AISettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs} apiKey={apiKey} onApiKey={setApiKey}

@@ -6,8 +6,8 @@ function load(rel){const f=path.join(base,rel);const js=ts.transpileModule(fs.re
 const {AGENCIES,parseFeed}=load('src/lib/sources.ts');
 const {t,agencyLabel,channelLabel}=load('src/lib/i18n.ts');
 
-test('Seven institutions have localized names and non-empty categories',()=>{
- assert.equal(AGENCIES.length,7);
+test('Eight institutions have localized names and non-empty categories',()=>{
+ assert.equal(AGENCIES.length,8);
  for(const a of AGENCIES){assert.ok(a.short);assert.ok(agencyLabel(a,'ko'));assert.ok(agencyLabel(a,'en'));assert.ok(a.channels.length);for(const c of a.channels)assert.ok(channelLabel(c,'en'));}
 });
 test('Every displayed translation has English and Korean text',()=>{

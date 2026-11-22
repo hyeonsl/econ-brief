@@ -48,7 +48,8 @@
     "lint": "expo lint",
     "test": "node --test tests/*.test.cjs",
     "test:feeds": "node tests/bis-live.cjs",
-    "test:institutions": "node tests/new-agencies-live.cjs"
+    "test:institutions": "node tests/new-agencies-live.cjs",
+    "test:worldbank": "node tests/worldbank-live.cjs"
   },
   "private": true
 }

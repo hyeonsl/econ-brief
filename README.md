@@ -1,6 +1,6 @@
 # EconBrief — 경제연구기관 통합 리더
 
-Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입니다. 앱 전용 서버 없이 공식 RSS를 직접 조회하며, 구독·북마크·AI 요약은 기기에 저장합니다.
+Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입니다. 앱 전용 서버 없이 기관 공식 RSS 및 World Bank Documents & Reports API v3를 조회하며, 구독·북마크·AI 요약은 기기에 저장합니다.
 
 ## Reuters UI 벤치마킹 (2026-11-22)
 
@@ -11,8 +11,8 @@ Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입
 - **피드**: 피드(선택 기관·자료 유형·키워드 다중 선택 필터) / 저장(북마크)만 유지. Following은 제거. 키워드 칩은 0개 또는 모두 선택 시 전체 구독 자료를 표시. 필터 칩은 자료 목록 위에 투명 배경으로 배치하여 뒤의 텍스트가 비쳐 보이도록 처리
 - **피드 설정**: 기관·자료 유형, 키워드, OpenAI·Anthropic·Gemini 개인 API 키 및 업체별 모델, 요약 언어·형식. 세 업체 API 키는 SecureStore에 분리 저장하며 선택한 업체 API만 직접 호출
 - **메뉴**: 관심 주제, 기관 바로가기, 구독 및 AI 설정, 환경설정
-- **환경설정**: 한국어·English 언어 전환, Light / System / Dark, 8가지 전체 컬러 테마, 초록 표시 및 글자 크기, 오프라인 저장 범위 안내. 이미지 숨기기 설정은 제거했습니다.
-- **자료**: 목록에서 자료를 누르면 공식 원문을 즉시 앱 내에서 엽니다. 공개 PDF가 제공되면 PDF를 자동 조회·저장해 내장 PDF.js 뷰어에서 표시하고, 그 외에는 공식 웹페이지를 WebView로 보여줍니다. 뷰어 상단 문서 버튼으로 초록·AI 요약 화면에 접근합니다. 기존 북마크 시 원문 자동 다운로드, PDF 오프라인 열람, RSS 문단 보존, 검색·필터링은 유지합니다.
+- **환경설정**: 한국어·English 언어 전환, **자료 터치 시 초록 먼저/원문 먼저 보기**, Light / System / Dark, 8가지 전체 컬러 테마, 초록 표시 및 글자 크기, 오프라인 저장 범위 안내. 이미지 숨기기 설정은 제거했습니다.
+- **자료**: 환경설정의 기본 읽기 화면에 따라 초록·AI 요약 또는 공식 원문을 먼저 표시합니다(기본값: 원문). PDF가 제공되면 앱 내 PDF.js로, 그 외에는 공식 WebView로 볼 수 있습니다. 초록 아래 **별도 원문 다운로드 버튼은 제거**하고 북마크 동작에 원문 자동 저장을 통합했습니다. 기존 북마크·PDF 오프라인 열람·RSS 문단 보존·검색·필터링은 유지합니다.
 
 기본 UI 언어는 한국어이며 설정에서 English로 전환할 수 있습니다(원문 제목과 초록은 번역하지 않습니다). 기본 테마는 다크+오렌지이며 사용자 설정으로 8가지 저채도 파스텔 색상 팔레트와 Light/System/Dark를 조합할 수 있습니다. 라이트 배경은 오프화이트, 다크 배경은 미세한 색조의 차콜이며 색상 테마는 강조 요소·버튼·칩에 은은하게 반영됩니다. 홈·피드에서 목록을 아래로 스크롤하면 최상단 제목 영역만 접히며, 기관·자료 유형·피드 필터 탭은 상단에 고정됩니다. 위로 스크롤하면 제목이 다시 펼쳐집니다. 선택바와 하단 메뉴바의 수평 구분선은 표시하지 않습니다. 목록 위에서 좌우로 스와이프하면 홈 기관 탭 또는 피드·저장 탭을 변경할 수 있습니다.
 
@@ -27,15 +27,16 @@ Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입
 | 캐나다 중앙은행 (BoC) | Staff Working Papers, Staff Analytical Notes, Staff Discussion Papers, Monetary Policy Report |
 | 호주 중앙은행 (RBA) | Research Discussion Papers, Bulletin, Financial Stability Review, Statement on Monetary Policy |
 | 스위스 중앙은행 (SNB) | Working Papers, Research Reports, Quarterly Bulletin |
+| 세계은행 (World Bank) | Policy Research Working Papers, Country Economic Memoranda, World Development Reports — 공식 Documents & Reports API v3 (JSON) |
 
-공통 수집·정규화 코드는 `src/lib/sources.ts`, 로컬 SQLite/SecureStore는 `src/lib/storage.ts`에 있습니다.
+공통 수집·정규화 코드는 `src/lib/sources.ts`, 로컬 SQLite/SecureStore는 `src/lib/storage.ts`에 있습니다. World Bank는 기관 추가 `+` 또는 피드 기관 설정에서 선택할 수 있고, 기관/자료 유형 변경 후 목록은 자동 갱신됩니다. 공개 연구자료만 유형별로 필터링하며 일반 행정·계약 문서는 포함하지 않습니다. World Bank API 검색 시에는 최신 자료 30건씩 가져오며(채널별), API 가용성과 제공 범위는 기관 정책을 따릅니다.
 
 ## 원문 저장 및 앱 내 열람
 
-- **자료 상세 → 초록 아래 다운로드:** 공식 RSS/원문 페이지에서 PDF 링크를 우선 발견해 영구 문서 디렉터리에 저장합니다. PDF의 파일 헤더를 확인해 HTML 응답을 잘못된 PDF로 저장하지 않으며, 최대 60MB 제한·공간 부족·타임아웃·중복 요청을 처리합니다.
+- **원문 열람 및 저장:** 원문 먼저 보기에서는 공식 RSS/API/원문 페이지의 PDF 링크를 우선 확인해 앱 내 PDF.js 뷰어에서 엽니다. 별도 다운로드 버튼은 없으며 북마크 시 원문을 자동 저장합니다. PDF를 열 때 필요한 사본은 로컬에 캐싱될 수 있습니다. PDF 헤더 확인, 최대 60MB 제한, 공간 부족·타임아웃·중복 요청 처리를 유지합니다. World Bank의 공식 PDF 최종 다운로드 호스트는 `documents1.worldbank.org`입니다.
 - **PDF가 없는 경우:** 공식 웹페이지에서 접근 가능한 공개 본문을 **안전한 텍스트 추출본**으로 저장합니다. 사이트가 막거나 본문 추출이 안 되면 원문은 온라인 WebView로만 열 수 있습니다. HTML 디자인·이미지·동적 요소는 오프라인 복제하지 않습니다.
 - **앱 내 뷰어:** 저장된 PDF는 PDF.js + WebView로 페이지 이동/확대/축소를 제공하며, 파일의 필요한 데이터 구간을 Expo FileSystem에서 로드합니다. 원문 웹 텍스트는 React Native 읽기 화면으로 보여줍니다.
-- **북마크 자동 저장:** 홈/피드/상세에서 새로 북마크하면 원문 다운로드도 자동 시작합니다. 실패해도 북마크는 그대로 남고 오류를 안내합니다. 북마크를 해제해도 명시적으로 받은 원문 파일은 보존합니다.
+- **북마크 자동 저장:** 홈/피드/초록/원문에서 새로 북마크하면 공개 원문 PDF 또는 접근 가능한 웹페이지 텍스트를 자동 저장합니다. 실패해도 북마크는 그대로 남고 오류를 안내합니다. 오프라인 텍스트만 확보된 뒤 PDF 링크가 새로 확인되면 PDF로 업그레이드합니다. 북마크를 해제해도 기존 저장 파일을 임의로 삭제하지 않습니다.
 - **제한:** 원문 접근이 제한되거나 저작권상 재배포가 허용되지 않는 파일은 접근 권한을 우회하지 않습니다. 저장은 개인 열람용이며 앱 밖으로 파일을 재배포하지 않습니다. 앱 삭제 시 데이터는 삭제될 수 있습니다. API 요약은 계속 초록 기반이며 PDF 전체 내용은 분석하지 않습니다.
 - **구현 파일:** `src/lib/offline-originals.ts`, `src/lib/document-links.ts`, `src/lib/pdf-viewer-html.ts`, `src/ui/original-reader.tsx`; PDF.js 번들 생성은 `scripts/build-pdf-assets.cjs`.
 
@@ -47,6 +48,7 @@ npx tsc --noEmit
 npm test
 npm run test:feeds
 npm run test:institutions
+npm run test:worldbank
 npx expo export --platform android
 ```
 
