@@ -2,7 +2,7 @@ import { XMLParser } from 'fast-xml-parser';
 
 export type Channel = { id:string; name:string; nameEn?:string; url:string };
 export type Agency = { id:string; name:string; nameEn?:string; short:string; channels:Channel[] };
-export type Article = { id:string; agency:string; channel:string; title:string; description:string; url:string; date:string; author:string; imageUrl?:string };
+export type Article = { id:string; agency:string; channel:string; title:string; description:string; url:string; date:string; author:string; imageUrl?:string; pdfUrl?:string };
 
 export const AGENCIES:Agency[] = [
  {id:'bok',name:'한국은행',nameEn:'Bank of Korea',short:'BOK',channels:[
@@ -106,9 +106,12 @@ export function parseFeed(xml:string,agency:Agency,channel:Channel):Article[]{
   const media=arr(e.thumbnail).concat(arr(e.content)).concat(arr(e.enclosure));
   const image=media.find((m:any)=>m && typeof m==='object' && typeof m['@_url']==='string' && (m['@_medium']==='image'||String(m['@_type']||'').startsWith('image/')||m['@_width']))?.['@_url'];
   const imageUrl=typeof image==='string'&&image.startsWith('https://')?image:undefined;
+  const pdfNode=arr(e.enclosure).concat(arr(e.link)).find((q:any)=>q&&typeof q==='object'&&String(q['@_type']||'').toLowerCase().includes('pdf'));
+  const pdfCandidate=pdfNode?.['@_url']||pdfNode?.['@_href'];
+  const pdfUrl=typeof pdfCandidate==='string'&&pdfCandidate.startsWith('https://')?pdfCandidate:undefined;
   const rawDate=val(e.pubDate||e.published||e.updated||e.date||'');
   const time=Date.parse(rawDate);
-  return {id:agency.id+':'+channel.id+':'+(val(e.guid)||val(e.id)||url||title),agency:agency.id,channel:channel.id,title,description:safe(val(e.description||e.summary||e.content||e.encoded||'')),url,imageUrl,date:Number.isFinite(time)?new Date(time).toISOString():'',author:val(e.author?.name||e.creator||e.author||'')};
+  return {id:agency.id+':'+channel.id+':'+(val(e.guid)||val(e.id)||url||title),agency:agency.id,channel:channel.id,title,description:safe(val(e.description||e.summary||e.content||e.encoded||'')),url,imageUrl,pdfUrl,date:Number.isFinite(time)?new Date(time).toISOString():'',author:val(e.author?.name||e.creator||e.author||'')};
  }).filter((x:Article)=>x.title.length>0&&x.url.startsWith('https://'));
 }
 export async function fetchChannel(agency:Agency,channel:Channel):Promise<Article[]>{

@@ -12,6 +12,9 @@ import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,U
 import {ArticleRow,dateCaption} from '../ui/article-row';
 import {CustomizeSections} from '../ui/customize';
 import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSettings} from '../ui/settings';
+import {getOfflineOriginal,saveOfflineOriginal,type OfflineOriginal} from '../lib/offline-originals';
+import {OriginalReader} from '../ui/original-reader';
+import {looksLikePdfUrl} from '../lib/document-links';
 
 type Tab='home'|'feed'|'menu';
 type Page='main'|'search'|'feedSettings'|'sourcesHome'|'sourcesFeed'|'keywords'|'ai'|'preferences'|'about';
@@ -44,6 +47,9 @@ export default function EconBrief(){
  const [sheet,setSheet]=useState(false);
  const [search,setSearch]=useState('');
  const [detail,setDetail]=useState<Article|null>(null);
+ const [reader,setReader]=useState<{article:Article;original:OfflineOriginal|null;mode:'offline'|'web'}|null>(null);
+ const [offlineCopies,setOfflineCopies]=useState<Record<string,OfflineOriginal>>({});
+ const [downloadBusy,setDownloadBusy]=useState<Record<string,boolean>>({});
  const [apiKey,setApiKey]=useState('');
  const [aiBusy,setAiBusy]=useState(false);
  const [summary,setSummary]=useState('');
@@ -130,6 +136,7 @@ export default function EconBrief(){
  useEffect(()=>{if(!ready)return;let active=true;setApiKey('');getKey(prefs.aiProvider).then(key=>{if(active)setApiKey(key);}).catch(()=>{});return()=>{active=false;};},[prefs.aiProvider,ready]);
  const navigate=(next:Page)=>{setBackStack(s=>[...s,page]);setPage(next);};
  const goBack=()=>{
+  if(reader){setReader(null);return;}
   if(detail){setDetail(null);return;}
   if(page!=='main'){setPage(backStack[backStack.length-1]||'main');setBackStack(s=>s.slice(0,-1));return;}
   if(tab!=='home'){setTab('home');return;}
@@ -137,22 +144,61 @@ export default function EconBrief(){
  useEffect(()=>{
   if(Platform.OS!=='android')return;
   const sub=BackHandler.addEventListener('hardwareBackPress',()=>{
-   if(detail||page!=='main'||tab!=='home'){goBack();return true;}
+   if(reader||detail||page!=='main'||tab!=='home'){goBack();return true;}
    return false;
   });
   return()=>sub.remove();
- },[detail,page,tab,backStack]);
- const switchTab=(next:Tab)=>{setTab(next);setPage('main');setBackStack([]);setDetail(null);expandHeader();};
- const toggleSaved=useCallback(async(id:string)=>{
+ },[reader,detail,page,tab,backStack]);
+ const switchTab=(next:Tab)=>{setTab(next);setPage('main');setBackStack([]);setDetail(null);setReader(null);expandHeader();};
+ const [downloadProgress,setDownloadProgress]=useState<Record<string,string>>({});
+ const ensureOriginal=async(a:Article):Promise<OfflineOriginal>=>{
+  setDownloadBusy(current=>({...current,[a.id]:true}));
+  try{
+   const original=await saveOfflineOriginal(a,(loaded,total)=>{
+    if(total>0)setDownloadProgress(current=>({...current,[a.id]:Math.min(100,Math.floor(loaded/total*100))+'%'}));
+   });
+   setOfflineCopies(current=>({...current,[a.id]:original}));
+   return original;
+  }finally{
+   setDownloadBusy(current=>({...current,[a.id]:false}));
+   setDownloadProgress(current=>{const next={...current};delete next[a.id];return next;});
+  }
+ };
+ const downloadAndOpen=async(a:Article)=>{
+  try{
+   const original=await ensureOriginal(a);
+   setReader({article:a,original,mode:'offline'});
+  }catch(e){
+   Alert.alert(tr('originalError'),String(e instanceof Error?e.message:e),[
+    {text:tr('close'),style:'cancel'},
+    {text:tr('openWebInApp'),onPress:()=>setReader({article:a,original:null,mode:'web'})}
+   ]);
+  }
+ };
+ const toggleSaved=async(id:string)=>{
   const next=!saved.includes(id);
-  try{await setBookmark(id,next);setSaved(prev=>next?[...new Set([...prev,id])]:prev.filter(x=>x!==id));}
-  catch(e){Alert.alert(tr('saveFailed'),String(e));}
- },[saved]);
+  try{
+   await setBookmark(id,next);
+   setSaved(prev=>next?[...new Set([...prev,id])]:prev.filter(x=>x!==id));
+   if(next){
+    const article=items.find(a=>a.id===id);
+    if(article)void ensureOriginal(article).catch(e=>Alert.alert(tr('originalError'),tr('bookmarkWithoutOriginal')+'\n'+String(e instanceof Error?e.message:e)));
+   }
+  }catch(e){Alert.alert(tr('saveFailed'),String(e));}
+ };
  const openDetail=async(a:Article)=>{
   setDetail(a);setSummary('');
+  getOfflineOriginal(a.id).then(o=>{if(o)setOfflineCopies(current=>({...current,[a.id]:o}));}).catch(()=>{});
   try{setSummary((await readSummary(a.id,prefs.aiProvider,prefs.aiModel.trim()||AI_DEFAULT_MODELS[prefs.aiProvider]))||'');}catch{}
  };
- const openOriginal=(a:Article)=>Linking.openURL(a.url).catch(()=>Alert.alert(tr('officialOpen'),tr('officialUnavailable')));
+ const openOriginal=async(a:Article)=>{
+  try{
+   const original=await getOfflineOriginal(a.id);
+   if(original){setOfflineCopies(current=>({...current,[a.id]:original}));setReader({article:a,original,mode:'offline'});}
+   else if(looksLikePdfUrl(a.url))await downloadAndOpen(a);
+   else setReader({article:a,original:null,mode:'web'});
+  }catch(e){Alert.alert(tr('originalError'),String(e));}
+ };
  const moreOptions=(a:Article)=>{
   Alert.alert(a.title,tr('itemMenu'),[
    {text:saved.includes(a.id)?tr('cancelSave'):tr('bookmark'),onPress:()=>{void toggleSaved(a.id);}},
@@ -292,6 +338,14 @@ export default function EconBrief(){
    <Divider p={p}/>
    <KeyValueLabel title={tr('abstractTitle')} p={p}/>
    <Text style={{fontSize:Math.max(15,articleFontSize(prefs.textSize)-1),lineHeight:articleFontSize(prefs.textSize)*1.6,color:p.text}}>{detail.description?formatAbstractForReading(detail.description):tr('noAbstract')}</Text>
+   <View style={{marginTop:24}}>
+    <Pressable accessibilityRole="button" disabled={!!downloadBusy[detail.id]} onPress={()=>void downloadAndOpen(detail)}
+     style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,paddingVertical:14,borderRadius:10,borderWidth:1,borderColor:p.accent,backgroundColor:p.accentFaint,opacity:downloadBusy[detail.id]?0.65:1}}>
+     {downloadBusy[detail.id]?<ActivityIndicator color={p.accent} size="small"/>:<Feather name={offlineCopies[detail.id]?'book-open':'download'} size={19} color={p.accent}/>}
+     <Text style={{color:p.accent,fontSize:15,fontWeight:'800'}}>{downloadBusy[detail.id]?tr('originalDownloading')+(downloadProgress[detail.id]?' '+downloadProgress[detail.id]:''):tr(offlineCopies[detail.id]?'originalSaved':'originalDownload')}</Text>
+    </Pressable>
+    <Text style={{fontSize:12,color:p.muted,marginTop:9,lineHeight:19}}>{tr(offlineCopies[detail.id]?'originalSavedHint':'originalLarge')}</Text>
+   </View>
    <View style={{marginTop:32,borderTopWidth:1,borderTopColor:p.border,paddingTop:21}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Feather name="cpu" size={22} color={p.accent}/><Text style={{fontSize:19,fontWeight:'800',color:p.text}}>{tr('aiHelper')}</Text></View>
     <Text style={{fontSize:12,lineHeight:20,color:p.muted,marginVertical:12}}>{tr('aiExcerptNotice')}</Text>
@@ -302,6 +356,8 @@ export default function EconBrief(){
  </View>:null;
 
  const content=()=>{
+  if(reader)return <OriginalReader article={reader.article} original={reader.original} mode={reader.mode} p={p} locale={lang}
+    onBack={()=>setReader(null)} onOpenWeb={()=>setReader(current=>current?{...current,mode:'web'}:null)}/>;
   if(detail)return detailScreen;
   if(page==='main')return tab==='home'?homeScreen:tab==='feed'?feedScreen:menuScreen;
   if(page==='feedSettings')return <FeedSettings prefs={prefs} p={p} onBack={goBack} onOpen={navigate}/>;
@@ -331,7 +387,7 @@ export default function EconBrief(){
   </>;
  };
  if(!ready)return <SafeAreaView style={{flex:1,backgroundColor:p.background,justifyContent:'center'}}><ActivityIndicator color={p.accent} size="large"/></SafeAreaView>;
- const showBottom=page==='main'&&!detail;
+ const showBottom=page==='main'&&!detail&&!reader;
  return <SafeAreaView edges={['top','bottom']} style={{flex:1,backgroundColor:p.background}}>
   <StatusBar barStyle={p.dark?'light-content':'dark-content'}/>
   <View style={{flex:1}}>{content()}</View>

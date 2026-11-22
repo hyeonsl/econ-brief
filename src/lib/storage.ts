@@ -22,6 +22,8 @@ export async function db(){
   await conn.execAsync("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY,agency TEXT,channel TEXT,title TEXT,description TEXT,url TEXT,date TEXT,author TEXT); CREATE TABLE IF NOT EXISTS bookmarks(id TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS summaries(id TEXT PRIMARY KEY,model TEXT,body TEXT);");
   const columns=await conn.getAllAsync<{name:string}>('PRAGMA table_info(items)');
   if(!columns.some(col=>col.name==='imageUrl'))await conn.execAsync('ALTER TABLE items ADD COLUMN imageUrl TEXT;');
+  if(!columns.some(col=>col.name==='pdfUrl'))await conn.execAsync('ALTER TABLE items ADD COLUMN pdfUrl TEXT;');
+  await conn.execAsync('CREATE TABLE IF NOT EXISTS offline_documents (article_id TEXT PRIMARY KEY, kind TEXT NOT NULL, filename TEXT NOT NULL, source_url TEXT NOT NULL, saved_at TEXT NOT NULL, byte_size INTEGER NOT NULL);');
   return conn;
  })();return dbPromise;
 }
@@ -34,7 +36,7 @@ export async function savePrefs(v:Prefs){const conn=await db();await conn.runAsy
 export async function loadArticles():Promise<Article[]>{const rows=await (await db()).getAllAsync<Article>('SELECT * FROM items ORDER BY date DESC LIMIT 1500');return rows.map(a=>({...a,description:cleanFeedText(a.description||'')}));}
 export async function saveArticles(items:Article[]){
  const conn=await db();
- await conn.withTransactionAsync(async()=>{for(const a of items) await conn.runAsync('INSERT OR REPLACE INTO items(id,agency,channel,title,description,url,date,author,imageUrl) VALUES(?,?,?,?,?,?,?,?,?)',a.id,a.agency,a.channel,a.title,a.description,a.url,a.date,a.author,a.imageUrl||null);});
+ await conn.withTransactionAsync(async()=>{for(const a of items) await conn.runAsync('INSERT OR REPLACE INTO items(id,agency,channel,title,description,url,date,author,imageUrl,pdfUrl) VALUES(?,?,?,?,?,?,?,?,?,?)',a.id,a.agency,a.channel,a.title,a.description,a.url,a.date,a.author,a.imageUrl||null,a.pdfUrl||null);});
 }
 export async function bookmarkIds(){const rows=await (await db()).getAllAsync<{id:string}>('SELECT id FROM bookmarks');return rows.map(x=>x.id);}
 export async function setBookmark(id:string,enabled:boolean){const conn=await db();if(enabled)await conn.runAsync('INSERT OR IGNORE INTO bookmarks(id) VALUES(?)',id);else await conn.runAsync('DELETE FROM bookmarks WHERE id=?',id);}

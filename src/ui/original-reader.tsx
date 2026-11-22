@@ -1,0 +1,94 @@
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {ActivityIndicator,Linking,Pressable,ScrollView,Text,View} from 'react-native';
+import {WebView as NativeWebView,type WebViewMessageEvent} from 'react-native-webview';
+import type {AndroidWebViewProps} from 'react-native-webview/lib/WebViewTypes';
+// The SDK 58/RN 0.88 strict type intersection for the cross-platform entrypoint
+// currently reduces platform-specific WebView props to never. Use Android props.
+const WebView=NativeWebView as unknown as React.ForwardRefExoticComponent<AndroidWebViewProps & React.RefAttributes<{injectJavaScript:(script:string)=>void}>>;
+import {Feather} from '@expo/vector-icons';
+import {FileMode} from 'expo-file-system';
+import type {Article} from '../lib/sources';
+import type {OfflineOriginal} from '../lib/offline-originals';
+import {offlineFile} from '../lib/offline-originals';
+import {pdfViewerHtml} from '../lib/pdf-viewer-html';
+import {safeDocumentUrl} from '../lib/document-links';
+import type {Locale} from '../lib/i18n';
+import type {Palette} from './palette';
+import {TopBar} from './parts';
+
+function encodeBase64(bytes:Uint8Array):string{
+ const table='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+ const result:string[]=[];
+ for(let i=0;i<bytes.length;i+=3){
+  const a=bytes[i],b=i+1<bytes.length?bytes[i+1]:0,c=i+2<bytes.length?bytes[i+2]:0;
+  result.push(table[a>>2]+table[((a&3)<<4)|(b>>4)]+(i+1<bytes.length?table[((b&15)<<2)|(c>>6)]:'=')+(i+2<bytes.length?table[c&63]:'='));
+ }
+ return result.join('');
+}
+type ReaderMode='offline'|'web';
+export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb}:{
+ article:Article;original:OfflineOriginal|null;p:Palette;locale:Locale;mode?:ReaderMode;onBack:()=>void;onOpenWeb:()=>void;
+}){
+ const english=locale==='en';
+ const pdfRef=useRef<{injectJavaScript:(script:string)=>void}|null>(null);
+ const [text,setText]=useState('');
+ const [loading,setLoading]=useState(false);
+ const [error,setError]=useState('');
+ const [pages,setPages]=useState(0);
+ const pdf=mode==='offline'&&original?.kind==='pdf';
+ const html=useMemo(()=>pdf&&original?pdfViewerHtml(original.size,locale,p.dark):'',[pdf,original?.filename,original?.size,locale,p.dark]);
+ useEffect(()=>{
+  setError('');setPages(0);
+  if(mode==='offline'&&original?.kind==='page'){
+   let active=true;setLoading(true);
+   offlineFile(original).text().then(content=>{if(active)setText(content);}).catch(e=>{if(active)setError(String(e));}).finally(()=>{if(active)setLoading(false);});
+   return()=>{active=false;};
+  }
+  setLoading(false);
+ },[original?.filename,mode]);
+ const handlePdfMessage=useCallback(async(event:WebViewMessageEvent)=>{
+  let message:{type?:string;begin?:number;end?:number;pages?:number;message?:string};
+  try{message=JSON.parse(event.nativeEvent.data);}catch{return;}
+  if(message.type==='loaded'){setPages(Number(message.pages)||0);return;}
+  if(message.type==='error'){setError(String(message.message||'PDF viewer error'));return;}
+  if(message.type!=='range'||!original||original.kind!=='pdf')return;
+  const begin=message.begin,end=message.end;
+  if(!Number.isInteger(begin)||!Number.isInteger(end)||begin!<0||end!<=begin!||end!>original.size||end!-begin!>1024*1024)return;
+  try{
+   const handle=offlineFile(original).open(FileMode.ReadOnly);
+   let chunk:Uint8Array;
+   try{handle.offset=begin!;chunk=await handle.readBytes(end!-begin!);}finally{handle.close();}
+   pdfRef.current?.injectJavaScript('window.receivePdfRange('+begin+','+JSON.stringify(encodeBase64(chunk))+');true;');
+  }catch(e){pdfRef.current?.injectJavaScript('window.receivePdfError('+JSON.stringify(String(e))+');true;');}
+ },[original?.filename,original?.size]);
+ const webAllowed=(url:string)=>url==='about:blank'||url.startsWith('https://');
+ return <View style={{flex:1,backgroundColor:p.background}}>
+  <TopBar title={english?'Original document':'원문 읽기'} p={p} onBack={onBack} locale={locale}
+   action={<Pressable accessibilityRole="button" accessibilityLabel={english?'Open official website':'공식 웹사이트 열기'} onPress={onOpenWeb}
+    style={{width:46,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="globe" size={21} color={p.text}/></Pressable>}/>
+  {mode==='web'?<View style={{flex:1}}>
+   <Text style={{fontSize:12,color:p.muted,paddingHorizontal:16,paddingVertical:8}}>
+    {english?'Online official website · Not stored offline':'온라인 공식 웹사이트 · 오프라인 저장본 아님'}
+   </Text>
+   {safeDocumentUrl(article.url)?<WebView source={{uri:article.url}} originWhitelist={['https://*']} onShouldStartLoadWithRequest={request=>webAllowed(request.url)}
+    onError={event=>setError(event.nativeEvent.description)} onHttpError={event=>setError('HTTP '+event.nativeEvent.statusCode)}
+    javaScriptEnabled={true} style={{flex:1,backgroundColor:p.background}}/>:null}
+  </View>:pdf&&original?<View style={{flex:1}}>
+   {pages>0?<Text style={{fontSize:11,color:p.muted,paddingHorizontal:12,paddingVertical:5}}>{english?'Saved PDF · ':'저장된 PDF · '}{pages}{english?' pages':'페이지'} · {(original.size/1024/1024).toFixed(1)} MB</Text>:null}
+   <WebView ref={pdfRef} source={{html}} javaScriptEnabled domStorageEnabled originWhitelist={['*']}
+    onShouldStartLoadWithRequest={request=>request.url.startsWith('about:')||request.url.startsWith('blob:')||request.url.startsWith('data:')}
+    onMessage={handlePdfMessage} onError={event=>setError(event.nativeEvent.description)}
+    style={{flex:1,backgroundColor:p.background}} mixedContentMode="never" allowFileAccess={false}/>
+  </View>:original?.kind==='page'?<ScrollView contentContainerStyle={{paddingHorizontal:20,paddingBottom:50}}>
+   <Text style={{fontWeight:'700',fontSize:14,color:p.accent,marginTop:10}}>{english?'Saved official page text':'저장된 공식 페이지 텍스트'}</Text>
+   <Text style={{fontSize:12,color:p.muted,marginTop:8,marginBottom:17,lineHeight:20}}>
+    {english?'Offline text extraction; layout, images and dynamic elements of the official page are not preserved.':'오프라인 텍스트 추출본입니다. 원문 웹페이지의 디자인·이미지·동적 요소는 보존되지 않습니다.'}
+   </Text>
+   <Text style={{fontSize:16,color:p.text,lineHeight:26}} selectable>{text}</Text>
+   {loading?<ActivityIndicator color={p.accent}/>:null}
+  </ScrollView>:<View style={{flex:1,justifyContent:'center',padding:20}}><Text style={{color:p.muted,textAlign:'center'}}>{english?'No offline original is available.':'오프라인 원문이 없습니다.'}</Text></View>}
+  {error?<View style={{padding:12,backgroundColor:p.accentFaint}}><Text style={{fontSize:12,color:p.accent}}>{error}</Text>
+   <Pressable onPress={()=>Linking.openURL(article.url)} style={{marginTop:7}}><Text style={{color:p.accent,fontWeight:'700'}}>{english?'Open official source externally':'외부에서 공식 원문 열기'}</Text></Pressable>
+  </View>:null}
+ </View>;
+}

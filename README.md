@@ -12,7 +12,7 @@ Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입
 - **피드 설정**: 기관·자료 유형, 키워드, OpenAI·Anthropic·Gemini 개인 API 키 및 업체별 모델, 요약 언어·형식. 세 업체 API 키는 SecureStore에 분리 저장하며 선택한 업체 API만 직접 호출
 - **메뉴**: 관심 주제, 기관 바로가기, 구독 및 AI 설정, 환경설정
 - **환경설정**: 한국어·English 언어 전환, Light / System / Dark, 8가지 전체 컬러 테마, 초록 표시 및 글자 크기, 오프라인 저장 범위 안내. 이미지 숨기기 설정은 제거했습니다.
-- **자료**: 제목 우선 헤드라인과 초록(원본 RSS에 없으면 사실 안내). RSS의 문단·줄바꿈 구조를 보존하며, 이미 저장된 긴 단일 문단 초록은 읽기 화면에서 문장 경계 기준으로 보기 쉽게 분할. 기관·유형·상대 발행 시각, 실제 RSS 이미지, 북마크·더보기, 공식 원문 링크
+- **자료**: 제목 우선 헤드라인과 초록(원본 RSS에 없으면 사실 안내). RSS 문단·줄바꿈 보존, 레거시 텍스트 문단 분할, 원문 다운로드·앱 내 PDF/웹페이지 텍스트 뷰어, 북마크 시 자동 다운로드, 실제 RSS 이미지 및 공식 원문 링크
 
 기본 UI 언어는 한국어이며 설정에서 English로 전환할 수 있습니다(원문 제목과 초록은 번역하지 않습니다). 기본 테마는 다크+오렌지이며 사용자 설정으로 8가지 전체 색상 팔레트와 Light/System/Dark를 조합할 수 있습니다. 홈·피드에서 목록을 아래로 스크롤하면 최상단 제목 영역만 접히며, 기관·자료 유형·피드 필터 탭은 상단에 고정됩니다. 위로 스크롤하면 제목이 다시 펼쳐집니다. 선택바와 하단 메뉴바의 수평 구분선은 표시하지 않습니다. 목록 위에서 좌우로 스와이프하면 홈 기관 탭 또는 피드·저장 탭을 변경할 수 있습니다.
 
@@ -30,6 +30,15 @@ Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입
 
 공통 수집·정규화 코드는 `src/lib/sources.ts`, 로컬 SQLite/SecureStore는 `src/lib/storage.ts`에 있습니다.
 
+## 원문 저장 및 앱 내 열람
+
+- **자료 상세 → 초록 아래 다운로드:** 공식 RSS/원문 페이지에서 PDF 링크를 우선 발견해 영구 문서 디렉터리에 저장합니다. PDF의 파일 헤더를 확인해 HTML 응답을 잘못된 PDF로 저장하지 않으며, 최대 60MB 제한·공간 부족·타임아웃·중복 요청을 처리합니다.
+- **PDF가 없는 경우:** 공식 웹페이지에서 접근 가능한 공개 본문을 **안전한 텍스트 추출본**으로 저장합니다. 사이트가 막거나 본문 추출이 안 되면 원문은 온라인 WebView로만 열 수 있습니다. HTML 디자인·이미지·동적 요소는 오프라인 복제하지 않습니다.
+- **앱 내 뷰어:** 저장된 PDF는 PDF.js + WebView로 페이지 이동/확대/축소를 제공하며, 파일의 필요한 데이터 구간을 Expo FileSystem에서 로드합니다. 원문 웹 텍스트는 React Native 읽기 화면으로 보여줍니다.
+- **북마크 자동 저장:** 홈/피드/상세에서 새로 북마크하면 원문 다운로드도 자동 시작합니다. 실패해도 북마크는 그대로 남고 오류를 안내합니다. 북마크를 해제해도 명시적으로 받은 원문 파일은 보존합니다.
+- **제한:** 원문 접근이 제한되거나 저작권상 재배포가 허용되지 않는 파일은 접근 권한을 우회하지 않습니다. 저장은 개인 열람용이며 앱 밖으로 파일을 재배포하지 않습니다. 앱 삭제 시 데이터는 삭제될 수 있습니다. API 요약은 계속 초록 기반이며 PDF 전체 내용은 분석하지 않습니다.
+- **구현 파일:** `src/lib/offline-originals.ts`, `src/lib/document-links.ts`, `src/lib/pdf-viewer-html.ts`, `src/ui/original-reader.tsx`; PDF.js 번들 생성은 `scripts/build-pdf-assets.cjs`.
+
 ## 개발
 
 ```powershell
@@ -43,18 +52,19 @@ npx expo export --platform android
 
 ### Windows Android 빌드
 
-원본 프로젝트는 `C:\Users\gumtr\Workspace\Projects\.agent\econbrief`에 보관합니다. Windows CMake의 경로 길이 문제 때문에 실제 네이티브 빌드는 짧은 임시 경로 `C:\eb`에서 수행했습니다. 현재 코드는 Metro 개발 모드로 Android 에뮬레이터에서 검증했습니다. 독립 실행형 릴리스 APK는 경로 길이 제한으로 아직 생성하지 못했습니다.
+원본 프로젝트는 `C:\Users\gumtr\Workspace\Projects\.agent\econbrief`에 보관합니다. Windows CMake 경로 문제 때문에 네이티브 빌드는 짧은 임시 경로 `C:\eb`에서 수행했습니다. **2026-11-22 새 Expo FileSystem·WebView 모듈이 포함된 Android x86_64 Debug APK 빌드·설치가 성공**했고, 실제 BOK PDF 다운로드/오프라인 30페이지 열람 및 다른 자료의 북마크 자동 다운로드까지 테스트했습니다. 독립 실행형 릴리스 APK는 Windows Ninja의 긴 경로 제한으로 아직 생성하지 못했습니다.
 
-- `econbrief-debug.apk`: Metro 개발 서버 연결이 필요한 네이티브 개발용 APK. 이번 UI 변경은 해당 개발 앱에 최신 Metro 번들로 실행했으며 기존 APK만으로 최신 JavaScript 기능을 독립 실행할 수는 없습니다.
-- 독립 실행형 릴리스 APK는 **아직 생성하지 못했습니다**. Windows 환경의 Android SDK CMake 3.22.1/Ninja에서 React Native 새 아키텍처의 C++ 객체 경로 길이 제한으로 `assembleRelease`가 실패했습니다. 별도 최신 CMake/빌드 환경에서 추가 검증이 필요합니다.
+- `econbrief-debug.apk`: **새 원문 다운로드/뷰어 네이티브 모듈을 포함하여 재빌드한 최신 90.9 MB Debug APK**. Android x86_64 에뮬레이터에서 설치·검증했고, JavaScript는 Metro 개발 서버가 필요합니다. ARM 휴대폰용 독립 실행 APK를 대신하지 않습니다.
+- **빌드 우회책:** 임시 `C:\eb\android\app\build.gradle`의 `defaultConfig`에 `externalNativeBuild { cmake { arguments '-DCMAKE_OBJECT_PATH_MAX=160' } }`를 추가하고 `-PreactNativeArchitectures=x86_64` 옵션으로 `:app:assembleDebug` 실행하면 성공했습니다. 설정은 임시 빌드 폴더용이며 자동으로 원본 소스에 반영되지 않습니다.
+- **독립 실행 Release APK 미완료:** Android SDK CMake 3.22.1/Ninja에서 React Native Gesture Handler C++ 코드 생성 객체 경로 문제(`ninja: error: mkdir(...)`)로 ARM64 및 x86_64 릴리스 빌드 모두 실패했습니다. 실제 휴대폰에 설치할 APK는 CMake/Ninja 빌드 환경 개선 후 별도 서명·검증이 필요합니다.
 
 ## 데이터/보안/기능 범위
 
 - 기관 RSS에서 수집 가능한 범위만 통합합니다. 기관의 모든 역사적 자료나 무료 전문을 보장하지 않습니다.
 - 앱 전용 서버, 회원가입, 사용자 API 키 서버 저장은 없습니다.
 - AI 요약은 사용자의 명시적 요청에 따라 선택한 RSS 초록/발췌문만 외부 OpenAI, Anthropic 또는 Gemini API에 보냅니다. 업체별 개인 키를 SecureStore에 저장하며 사용 모델·호출 가능 여부·이용료는 사용자 계정의 조건을 따릅니다. 각 업체의 실제 유료 호출은 개인 키 없이 테스트하지 않았습니다.
-- 원문 PDF의 오프라인 저장·자동 전문 추출·내장 스마트 리더는 **아직 제공하지 않습니다**. 원문은 기관 공식 페이지로 엽니다.
-- 저장된 제목/초록/북마크/이미 생성된 AI 요약은 오프라인 열람할 수 있습니다.
+- 공개 원문 PDF와 접근 가능한 공식 웹페이지 텍스트를 오프라인으로 저장하고 앱 안에서 읽을 수 있습니다. PDF 전체 텍스트를 추출한 AI 분석, 로그인·유료 원문 접근, 원문 전체 검색, 자동 동기화는 제공하지 않습니다.
+- 저장된 제목/초록/북마크/AI 요약과 다운로드한 PDF/웹페이지 텍스트는 오프라인 열람할 수 있습니다. 원문 사이트의 온라인 WebView는 인터넷이 필요합니다.
 - 앱 종료 중 항상 동작하는 백그라운드 데이터 수집, 실시간 푸시, 계정 동기화는 지원하지 않습니다.
 - 각 기관과 출간물의 저작권/이용조건이 적용됩니다. 이미지는 피드에서 직접 제공한 URL이 존재하는 경우에만 표시합니다.
 
