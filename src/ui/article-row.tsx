@@ -1,7 +1,7 @@
 import React from 'react';
 import {Image,Pressable,Text,View} from 'react-native';
 import {Feather} from '@expo/vector-icons';
-import {AGENCIES,Article} from '../lib/sources';
+import {AGENCIES,Article,formatAbstractForReading} from '../lib/sources';
 import {channelLabel,t,type Locale} from '../lib/i18n';
 import type {Palette,TextSize} from './palette';
 import {articleFontSize} from './palette';
@@ -28,7 +28,7 @@ export function ArticleRow({article,p,featured=false,bookmarked,showExcerpt,text
  <View style={{flexDirection:'row',gap:14,alignItems:'flex-start'}}>
  <View style={{flex:1}}>
  <Text style={{fontSize:titleSize,lineHeight:titleSize*1.39,fontWeight:'800',letterSpacing:-0.38,color:p.text}} numberOfLines={featured?4:3}>{article.title}</Text>
- {showExcerpt?<Text numberOfLines={featured?3:2} style={{fontSize:13.5,color:p.muted,lineHeight:21,marginTop:8}}>{article.description?.trim()||t(locale,'noFeedExcerpt')}</Text>:null}
+ {showExcerpt?<Text numberOfLines={featured?4:3} style={{fontSize:13.5,color:p.muted,lineHeight:21,marginTop:8}}>{article.description?.trim()?formatAbstractForReading(article.description):t(locale,'noFeedExcerpt')}</Text>:null}
  </View>
  {img?<Image source={{uri:img}} resizeMode="cover" style={{width:featured?128:112,height:featured?94:84,borderRadius:5,backgroundColor:p.panel}}/>:null}
  </View>

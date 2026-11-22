@@ -2,6 +2,7 @@ import React,{useState} from 'react';
 import {Pressable,ScrollView,Switch,Text,TextInput,View} from 'react-native';
 import {Feather} from '@expo/vector-icons';
 import {AGENCIES} from '../lib/sources';
+import {PROVIDERS,AI_DEFAULT_MODELS,type AIProvider} from '../lib/ai';
 import type {Prefs} from '../lib/storage';
 import {agencyLabel,channelLabel,t,type Locale,type MessageKey} from '../lib/i18n';
 import type {Palette,Appearance,TextSize} from './palette';
@@ -140,17 +141,25 @@ export function AISettings({prefs,p,onBack,onUpdate,apiKey,onApiKey,saveSecret}:
  return <>
  <TopBar title={t(lang,'aiSettings')} p={p} onBack={onBack} locale={lang}/>
  <ScrollView contentContainerStyle={pad} keyboardShouldPersistTaps="handled">
- <KeyValueLabel title="OpenAI API" description={t(lang,'apiHelp')} p={p}/>
+ <KeyValueLabel title={t(lang,'aiProviderSelect')} description={t(lang,'aiProviderHint')} p={p}/>
+ <View style={{flexDirection:'row',flexWrap:'wrap',gap:9,marginBottom:16}}>
+ {PROVIDERS.map(provider=><Pressable key={provider} accessibilityRole="radio" accessibilityState={{checked:prefs.aiProvider===provider}}
+  onPress={()=>{onApiKey('');onUpdate({aiProvider:provider,aiModel:prefs.aiModels?.[provider]||AI_DEFAULT_MODELS[provider]});}}
+  style={{paddingHorizontal:13,paddingVertical:10,borderWidth:1,borderRadius:20,borderColor:prefs.aiProvider===provider?p.accent:p.border,backgroundColor:prefs.aiProvider===provider?p.accentFaint:p.surface}}>
+  <Text style={{color:prefs.aiProvider===provider?p.accent:p.text,fontWeight:'700',fontSize:13}}>{t(lang,provider==='openai'?'aiProviderOpenAI':provider==='anthropic'?'aiProviderAnthropic':'aiProviderGemini')}</Text>
+ </Pressable>)}
+ </View>
+ <Text style={{color:p.muted,fontSize:12,lineHeight:19,marginBottom:8}}>{t(lang,'aiProviderCosts')}</Text>
  <Text style={{color:p.muted,fontSize:13,marginTop:10,marginBottom:10}}>{t(lang,'apiKey')}</Text>
  <View style={{flexDirection:'row',gap:6,alignItems:'center'}}>
- <TextInput secureTextEntry={!visible} style={[field(p),{flex:1}]} value={apiKey} onChangeText={onApiKey} placeholder="sk-..." placeholderTextColor={p.muted} autoCapitalize="none" autoCorrect={false}/>
+ <TextInput secureTextEntry={!visible} style={[field(p),{flex:1}]} value={apiKey} onChangeText={onApiKey} placeholder={prefs.aiProvider==='openai'?'sk-...':prefs.aiProvider==='anthropic'?'sk-ant-...':'Gemini API key'} placeholderTextColor={p.muted} autoCapitalize="none" autoCorrect={false}/>
  <Pressable onPress={()=>setVisible(!visible)} style={{padding:10}}><Feather name={visible?'eye-off':'eye'} color={p.muted} size={21}/></Pressable>
  </View>
  <Pressable onPress={saveSecret} style={{marginTop:12,borderRadius:9,backgroundColor:p.accent,alignItems:'center',paddingVertical:14}}><Text style={{fontSize:15,fontWeight:'800',color:'#FFF'}}>{t(lang,'apiKeySave')}</Text></Pressable>
  <Text style={{color:p.muted,fontSize:12,marginTop:11,lineHeight:18}}>{t(lang,'apiSecurity')}</Text>
  <Divider p={p}/>
- <KeyValueLabel title={t(lang,'model')} description={t(lang,'modelHelp')} p={p}/>
- <TextInput style={field(p)} value={prefs.aiModel} onChangeText={v=>onUpdate({aiModel:v})} autoCapitalize="none" autoCorrect={false}/>
+ <KeyValueLabel title={t(lang,'model')} description={t(lang,'aiProviderModel')} p={p}/>
+ <TextInput style={field(p)} value={prefs.aiModel} onChangeText={v=>onUpdate({aiModel:v,aiModels:{...prefs.aiModels,[prefs.aiProvider]:v}})} autoCapitalize="none" autoCorrect={false}/>
  <KeyValueLabel title={t(lang,'summaryLanguage')} p={p}/>
  <TextInput style={field(p)} value={prefs.aiLanguage} onChangeText={v=>onUpdate({aiLanguage:v})}/>
  <KeyValueLabel title={t(lang,'summaryFormat')} p={p}/>

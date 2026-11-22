@@ -59,9 +59,37 @@ const decodeEntities=(v:string)=>v
   ({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',ndash:'–',mdash:'—',hellip:'…',bull:'•',middot:'·',thinsp:' ',ensp:' ',emsp:' ',euro:'€',copy:'©',trade:'™'} as Record<string,string>)[entity.toLowerCase()]||_match);
 export const cleanFeedText=(v:string)=>{
  let text=v;
+ // Decode nested RSS escaping before recognizing paragraph boundaries.
  for(let i=0;i<3;i++)text=decodeEntities(text);
- return text.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+ return text
+  .replace(/\r\n?/g,'\n')
+  .replace(/<br\s*\/?\s*>/gi,'\n')
+  .replace(/<\/(?:p|div|section|article|h[1-6]|ul|ol|blockquote)>/gi,'\n\n')
+  .replace(/<li(?:\s[^>]*)?>/gi,'\n• ')
+  .replace(/<\/li>/gi,'\n')
+  .replace(/<[^>]*>/g,' ')
+  .replace(/[^\S\n]+/g,' ')
+  .replace(/[ \t]*\n[ \t]*/g,'\n')
+  .replace(/\n{3,}/g,'\n\n')
+  .trim();
 };
+// For older cached RSS items whose original HTML tags were already flattened,
+// break very long unformatted abstracts at sentence boundaries for readability.
+export function formatAbstractForReading(value:string):string{
+ const text=cleanFeedText(value);
+ if(text.length<260||text.includes('\n'))return text;
+ const sentences=text.match(/[^.!?。！？]+(?:[.!?。！？]+(?=\s|$)|$)/g);
+ if(!sentences||sentences.length<3)return text;
+ const paragraphs:string[]=[];let block='';
+ for(const item of sentences){
+  const sentence=item.trim();if(!sentence)continue;
+  if(block.length>=160&&block.length+sentence.length>230){
+   paragraphs.push(block.trim());block=sentence;
+  }else block+=(block?' ':'')+sentence;
+ }
+ if(block.trim())paragraphs.push(block.trim());
+ return paragraphs.join('\n\n');
+}
 const safe=cleanFeedText;
 const link=(item:any):string=>{
  const x=item.link;

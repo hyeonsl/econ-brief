@@ -44,15 +44,20 @@ export function KeyValueLabel({title,description,p}: {title:string;description?:
  return <View style={{paddingTop:18,paddingBottom:13}}><Text style={{fontSize:15,fontWeight:'700',color:p.text}}>{title}</Text>{description?<Text style={{fontSize:13,color:p.muted,lineHeight:20,marginTop:6}}>{description}</Text>:null}</View>;
 }
 
-export function RoundedFilterTabs({items,selected,onSelect,p}:{
- items:{id:string;label:string}[];selected:string;onSelect:(id:string)=>void;p:Palette;
+export const FILTER_OVERLAY_HEIGHT=58;
+export function RoundedFilterTabs({items,selected,onToggle,p}:{
+ items:{id:string;label:string}[];selected:string[];onToggle:(id:string)=>void;p:Palette;
 }){
- return <View>
- <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingVertical:10,alignItems:'center'}}>
- {items.map(t=><Pressable key={t.id} accessibilityRole="tab" accessibilityState={{selected:selected===t.id}} onPress={()=>onSelect(t.id)}
- style={{paddingHorizontal:16,paddingVertical:9,marginRight:8,borderWidth:1,borderRadius:22,borderColor:selected===t.id?p.accent:p.border,backgroundColor:selected===t.id?p.accentFaint:p.background}}>
- <Text style={{fontSize:13,fontWeight:'700',color:selected===t.id?p.accent:p.text}}>{t.label}</Text>
- </Pressable>)}
+ if(!items.length)return null;
+ return <View pointerEvents="box-none" style={{position:'absolute',top:0,left:0,right:0,zIndex:9,backgroundColor:'transparent'}}>
+ <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{backgroundColor:'transparent'}} contentContainerStyle={{paddingHorizontal:16,paddingVertical:9,alignItems:'center',backgroundColor:'transparent'}}>
+ {items.map(item=>{
+  const chosen=selected.includes(item.id);
+  return <Pressable key={item.id} accessibilityRole="checkbox" accessibilityState={{checked:chosen}} onPress={()=>onToggle(item.id)}
+   style={{paddingHorizontal:15,paddingVertical:9,marginRight:8,borderWidth:1,borderRadius:22,borderColor:chosen?p.accent:p.border,backgroundColor:chosen?p.accentFaint:p.surface}}>
+   <Text style={{fontSize:13,fontWeight:'700',color:chosen?p.accent:p.text}}>{item.label}</Text>
+  </Pressable>;
+ })}
  </ScrollView>
  </View>;
 }
