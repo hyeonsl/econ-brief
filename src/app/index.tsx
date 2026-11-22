@@ -1,11 +1,11 @@
-import React,{useCallback,useEffect,useMemo,useState} from 'react';
-import {ActivityIndicator,Alert,BackHandler,FlatList,Linking,Platform,Pressable,RefreshControl,ScrollView,StatusBar,Text,TextInput,View,useColorScheme} from 'react-native';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,Animated,BackHandler,FlatList,Linking,PanResponder,Platform,Pressable,RefreshControl,ScrollView,StatusBar,Text,TextInput,View,useColorScheme} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Feather} from '@expo/vector-icons';
 import {AGENCIES,Article,fetchChannel,newestFirst,scoreArticle} from '../lib/sources';
 import {DEFAULT_PREFS,Prefs,bookmarkIds,getKey,loadArticles,loadPrefs,readSummary,saveArticles,saveKey,savePrefs,setBookmark,writeSummary} from '../lib/storage';
 import {paletteFor,articleFontSize} from '../ui/palette';
-import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,UnderlineTabs} from '../ui/parts';
+import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,UnderlineTabs,RoundedFilterTabs} from '../ui/parts';
 import {ArticleRow,dateCaption} from '../ui/article-row';
 import {CustomizeSections} from '../ui/customize';
 import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSettings} from '../ui/settings';
@@ -22,7 +22,7 @@ const feedTabItems:{id:FeedTab;label:string}[]=[
 export default function EconBrief(){
  const systemDark=useColorScheme()==='dark';
  const [prefs,setPrefs]=useState<Prefs>(DEFAULT_PREFS);
- const p=useMemo(()=>paletteFor(prefs.appearance,systemDark),[prefs.appearance,systemDark]);
+ const p=useMemo(()=>paletteFor(prefs.appearance,systemDark,prefs.accentTone),[prefs.appearance,systemDark,prefs.accentTone]);
  const [tab,setTab]=useState<Tab>('home');
  const [page,setPage]=useState<Page>('main');
  const [backStack,setBackStack]=useState<Page[]>([]);
@@ -42,6 +42,49 @@ export default function EconBrief(){
  const [apiKey,setApiKey]=useState('');
  const [aiBusy,setAiBusy]=useState(false);
  const [summary,setSummary]=useState('');
+ const [headerHeight,setHeaderHeight]=useState(0);
+ const [headerCollapsed,setHeaderCollapsed]=useState(false);
+ const headerMotion=useRef(new Animated.Value(1)).current;
+ const previousScrollY=useRef(0);
+ const scrollTravel=useRef(0);
+ useEffect(()=>{
+  Animated.timing(headerMotion,{toValue:headerCollapsed?0:1,duration:190,useNativeDriver:false}).start();
+ },[headerCollapsed,headerMotion]);
+ const expandHeader=()=>{setHeaderCollapsed(false);previousScrollY.current=0;scrollTravel.current=0;};
+ const trackScroll=(y:number)=>{
+  const next=Math.max(0,y),change=next-previousScrollY.current;
+  previousScrollY.current=next;
+  if(next<12){scrollTravel.current=0;setHeaderCollapsed(false);return;}
+  if(Math.abs(change)<1.2)return;
+  if(Math.sign(change)!==Math.sign(scrollTravel.current))scrollTravel.current=0;
+  scrollTravel.current=Math.max(-110,Math.min(110,scrollTravel.current+change));
+  if(scrollTravel.current>35&&next>65)setHeaderCollapsed(true);
+  if(scrollTravel.current< -25)setHeaderCollapsed(false);
+ };
+ const horizontalResponder=useMemo(()=>PanResponder.create({
+  onStartShouldSetPanResponder:()=>false,
+  onMoveShouldSetPanResponderCapture:(_event,g)=>Math.abs(g.dx)>36&&Math.abs(g.dx)>Math.abs(g.dy)*1.5,
+  onMoveShouldSetPanResponder:(_event,g)=>Math.abs(g.dx)>36&&Math.abs(g.dx)>Math.abs(g.dy)*1.5,
+  onPanResponderTerminationRequest:()=>false,
+  onPanResponderRelease:(_event,g)=>{
+   if(Math.abs(g.dx)<80||Math.abs(g.dx)<Math.abs(g.dy)*1.3)return;
+   const direction=g.dx<0?1:-1;
+   if(tab==='home'){
+    const tabs=['today',...prefs.homeOrder.filter(id=>prefs.agencies.includes(id))];
+    const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(homeAgency)+direction));
+    if(tabs[next]!==homeAgency){setHomeAgency(tabs[next]);setHomeType('all');expandHeader();}
+   }else if(tab==='feed'){
+    const tabs:FeedTab[]=['feed','following','saved'];
+    const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(feedTab)+direction));
+    if(tabs[next]!==feedTab){setFeedTab(tabs[next]);expandHeader();}
+   }
+  }
+ }),[tab,prefs.agencies,prefs.homeOrder,homeAgency,feedTab]);
+ const collapsibleHeader=(node:React.ReactNode)=><Animated.View style={{
+  overflow:'hidden',
+  height:headerHeight?Animated.multiply(headerMotion,headerHeight):undefined,
+  opacity:headerMotion
+ }}><View onLayout={e=>{const h=Math.ceil(e.nativeEvent.layout.height);if(h>0&&Math.abs(h-headerHeight)>1)setHeaderHeight(h);}}>{node}</View></Animated.View>;
 
  const updatePrefs=useCallback((patch:Partial<Prefs>)=>{
   setPrefs(prev=>{const next={...prev,...patch};savePrefs(next).catch(e=>console.warn('Preferences save',e));return next;});
@@ -94,7 +137,7 @@ export default function EconBrief(){
   });
   return()=>sub.remove();
  },[detail,page,tab,backStack]);
- const switchTab=(next:Tab)=>{setTab(next);setPage('main');setBackStack([]);setDetail(null);setHomeType('all');};
+ const switchTab=(next:Tab)=>{setTab(next);setPage('main');setBackStack([]);setDetail(null);setHomeType('all');setHeaderHeight(0);expandHeader();};
  const toggleSaved=useCallback(async(id:string)=>{
   const next=!saved.includes(id);
   try{await setBookmark(id,next);setSaved(prev=>next?[...new Set([...prev,id])]:prev.filter(x=>x!==id));}
@@ -133,7 +176,11 @@ export default function EconBrief(){
   return newestFirst(items.filter(a=>(a.title+' '+a.description+' '+findAgency(a.agency)?.name+' '+findAgency(a.agency)?.short).toLocaleLowerCase().includes(word)));
  },[items,search]);
  const renderList=(list:Article[],highlightTop=false)=>(
+  <View style={{flex:1}} {...(page==='main'?horizontalResponder.panHandlers:{})}>
   <FlatList keyExtractor={a=>a.id} data={list} style={{flex:1}}
+   showsVerticalScrollIndicator={false}
+   onScroll={e=>{if(page==='main'&&(tab==='home'||tab==='feed'))trackScroll(e.nativeEvent.contentOffset.y);}}
+   scrollEventThrottle={16}
    contentContainerStyle={{paddingHorizontal:20,paddingBottom:34}}
    refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>refresh(prefs)} tintColor={p.accent} colors={[p.accent]}/>}
    ListEmptyComponent={<View style={{paddingTop:80,alignItems:'center',paddingHorizontal:20}}>
@@ -145,6 +192,7 @@ export default function EconBrief(){
      hideImages={prefs.hideImages} showExcerpt={prefs.showExcerpts} textSize={prefs.textSize}
      onOpen={()=>void openDetail(item)} onBookmark={()=>void toggleSaved(item.id)} onMore={()=>moreOptions(item)}/>}
   />
+  </View>
  );
  const summaryAction=async()=>{
   if(!detail)return;
@@ -172,32 +220,28 @@ export default function EconBrief(){
  const warning=errors.length?<Pressable onPress={()=>Alert.alert('수집 오류',errors.join('\n').slice(0,2500))} style={{paddingHorizontal:20,paddingVertical:9,backgroundColor:p.accentFaint}}><Text style={{fontSize:12,color:p.accent}}>일부 채널에서 자료를 가져오지 못했습니다 ({errors.length}) · 자세히</Text></Pressable>:null;
 
  const homeScreen=<>
-  <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingLeft:20,paddingRight:12,height:72}}>
-   <Text style={{fontSize:29,color:p.text,fontWeight:'800',letterSpacing:-1}}>Econ<Text style={{color:p.accent}}>Brief</Text></Text>
-   <IconButton name="search" label="자료 검색" p={p} onPress={()=>navigate('search')} size={25}/>
-  </View>
-  <UnderlineTabs p={p} selected={homeAgency} onSelect={id=>{setHomeAgency(id);setHomeType('all');}}
-   items={[{id:'today',label:'Today'},...prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=>({id,label:findAgency(id)?.short||id}))]}
-   plus={()=>setSheet(true)}/>
-  {homeAgency!=='today'?<UnderlineTabs small p={p} selected={homeType} onSelect={setHomeType} items={[
-   {id:'all',label:'전체'},
-   ...(findAgency(homeAgency)?.channels||[]).filter(c=>(prefs.channels[homeAgency]||[]).includes(c.id)).map(c=>({id:c.id,label:c.name}))
-  ]}/>:null}
-  <View style={{paddingHorizontal:20,paddingTop:22,paddingBottom:9,flexDirection:'row',alignItems:'flex-end',justifyContent:'space-between'}}>
-   <View style={{flex:1}}><Text style={{fontSize:22,fontWeight:'800',color:p.text}}>{homeAgency==='today'?'Today':findAgency(homeAgency)?.name}</Text><SmallMeta p={p}>{caption(homeItems.length)}</SmallMeta></View>
-   <Pressable onPress={()=>refresh(prefs)} accessibilityLabel="자료 새로고침" style={{padding:10,flexDirection:'row',alignItems:'center',gap:5}}><Feather name="refresh-cw" size={16} color={p.accent}/><Text style={{color:p.accent,fontSize:12,fontWeight:'700'}}>갱신</Text></Pressable>
-  </View>
+  {collapsibleHeader(<>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingLeft:20,paddingRight:12,height:72}}>
+    <Text style={{fontSize:29,color:p.text,fontWeight:'800',letterSpacing:-1}}>Econ<Text style={{color:p.accent}}>Brief</Text></Text>
+    <IconButton name="search" label="자료 검색" p={p} onPress={()=>navigate('search')} size={25}/>
+   </View>
+   <UnderlineTabs p={p} selected={homeAgency} onSelect={id=>{setHomeAgency(id);setHomeType('all');expandHeader();}}
+    items={[{id:'today',label:'Today'},...prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=>({id,label:findAgency(id)?.short||id}))]}
+    plus={()=>setSheet(true)}/>
+   {homeAgency!=='today'?<RoundedFilterTabs p={p} selected={homeType} onSelect={setHomeType} items={[
+    {id:'all',label:'전체'},
+    ...(findAgency(homeAgency)?.channels||[]).filter(c=>(prefs.channels[homeAgency]||[]).includes(c.id)).map(c=>({id:c.id,label:c.name}))
+   ]}/>:null}
+  </>)}
   {warning}
   {renderList(homeItems,homeAgency==='today')}
  </>;
  const feedScreen=<>
-  <TopBar title="내 피드" p={p} action={<IconButton name="settings" label="피드 맞춤 설정" p={p} size={25} onPress={()=>navigate('feedSettings')}/>}/>
-  <UnderlineTabs p={p} selected={feedTab} onSelect={id=>setFeedTab(id as FeedTab)} items={feedTabItems.map(({id,label})=>({id,label}))}/>
-  {feedTab==='feed'?<UnderlineTabs small p={p} selected={feedKeyword} onSelect={setFeedKeyword} items={[{id:'all',label:'모든 키워드'},...prefs.keywords.map(k=>({id:k,label:k}))]}/>:null}
-  <View style={{paddingHorizontal:20,paddingTop:23,paddingBottom:7,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
-   <View><Text style={{fontSize:22,fontWeight:'800',color:p.text}}>{feedTab==='saved'?'저장된 자료':feedTab==='following'?'구독기관 최신자료':'맞춤 연구자료'}</Text><SmallMeta p={p}>{feedItems.length}개 자료</SmallMeta></View>
-   {feedTab==='feed'?<Pressable accessibilityRole="button" onPress={()=>navigate('keywords')} hitSlop={9}><Feather name="sliders" size={21} color={p.accent}/></Pressable>:null}
-  </View>
+  {collapsibleHeader(<>
+   <TopBar title="내 피드" p={p} action={<IconButton name="settings" label="피드 맞춤 설정" p={p} size={25} onPress={()=>navigate('feedSettings')}/>}/>
+   <UnderlineTabs p={p} selected={feedTab} onSelect={id=>{setFeedTab(id as FeedTab);expandHeader();}} items={feedTabItems.map(({id,label})=>({id,label}))}/>
+   {feedTab==='feed'?<RoundedFilterTabs p={p} selected={feedKeyword} onSelect={setFeedKeyword} items={[{id:'all',label:'모든 키워드'},...prefs.keywords.map(k=>({id:k,label:k}))]}/>:null}
+  </>)}
   {warning}
   {renderList(feedItems)}
  </>;

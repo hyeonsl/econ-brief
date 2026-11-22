@@ -26,19 +26,26 @@ export const AGENCIES:Agency[] = [
 
 const parser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',removeNSPrefix:true,textNodeName:'#text',trimValues:true});
 const arr=(v:any):any[]=>v==null?[]:Array.isArray(v)?v:[v];
-const val=(v:any):string=>typeof v==='string'?v:typeof v==='number'?String(v):v&&typeof v==='object'?String(v['#text']||''): '';
+const val=(v:any):string=>{
+ if(typeof v==='string')return v;
+ if(typeof v==='number')return String(v);
+ if(Array.isArray(v))return v.map(val).find(s=>s.trim().length>0)||'';
+ if(v&&typeof v==='object')return val(v['#text']||v.name||'');
+ return '';
+};
 const decodeEntities=(v:string)=>v
  .replace(/&#(x[0-9a-fA-F]+|\d+);/g,(_match,num:string)=>{
   const cp=num.toLowerCase().startsWith('x')?parseInt(num.slice(1),16):parseInt(num,10);
   return Number.isInteger(cp)&&cp>=32&&cp<=0x10ffff?String.fromCodePoint(cp):' ';
  })
- .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi,(_match,entity:string)=>
-  ({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '} as Record<string,string>)[entity.toLowerCase()]||_match);
-const safe=(v:string)=>{
+ .replace(/&(amp|lt|gt|quot|apos|nbsp|lsquo|rsquo|ldquo|rdquo|ndash|mdash|hellip|bull|middot|thinsp|ensp|emsp|euro|copy|trade);/gi,(_match,entity:string)=>
+  ({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',ndash:'–',mdash:'—',hellip:'…',bull:'•',middot:'·',thinsp:' ',ensp:' ',emsp:' ',euro:'€',copy:'©',trade:'™'} as Record<string,string>)[entity.toLowerCase()]||_match);
+export const cleanFeedText=(v:string)=>{
  let text=v;
  for(let i=0;i<3;i++)text=decodeEntities(text);
  return text.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
 };
+const safe=cleanFeedText;
 const link=(item:any):string=>{
  const x=item.link;
  if(typeof x==='string')return x;
@@ -50,7 +57,7 @@ export function parseFeed(xml:string,agency:Agency,channel:Channel):Article[]{
  const entries=arr(body?.rss?.channel?.item||body?.feed?.entry||body?.RDF?.item);
  return entries.map((e:any)=>{
   const url=link(e);
-  const title=safe(val(e.title));
+  const title=safe(val(e.title)||val(e.paper?.simpleTitle));
   const media=arr(e.thumbnail).concat(arr(e.content)).concat(arr(e.enclosure));
   const image=media.find((m:any)=>m && typeof m==='object' && typeof m['@_url']==='string' && (m['@_medium']==='image'||String(m['@_type']||'').startsWith('image/')||m['@_width']))?.['@_url'];
   const imageUrl=typeof image==='string'&&image.startsWith('https://')?image:undefined;

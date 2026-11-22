@@ -4,6 +4,7 @@ import {Feather} from '@expo/vector-icons';
 import {AGENCIES} from '../lib/sources';
 import type {Prefs} from '../lib/storage';
 import type {Palette,Appearance,TextSize} from './palette';
+import {ACCENT_OPTIONS} from './palette';
 import {ActionRow,ChoiceChip,Divider,KeyValueLabel,SmallMeta,TopBar} from './parts';
 
 const pad={paddingHorizontal:22,paddingBottom:52};
@@ -90,6 +91,19 @@ export function PreferenceSettings({prefs,p,onBack,onUpdate}: {prefs:Prefs;p:Pal
  {options.map(x=><Pressable key={x.value} accessibilityRole="button" accessibilityState={{selected:prefs.appearance===x.value}} onPress={()=>onUpdate({appearance:x.value})} style={{flex:1,borderRadius:27,backgroundColor:prefs.appearance===x.value?p.text:'transparent',alignItems:'center',justifyContent:'center',flexDirection:'row',gap:7}}>
  <Feather name={x.icon} color={prefs.appearance===x.value?p.background:p.text} size={16}/><Text style={{fontWeight:'700',fontSize:13,color:prefs.appearance===x.value?p.background:p.text}}>{x.label}</Text>
  </Pressable>)}
+ </View>
+ <KeyValueLabel title="전체 컬러 테마" description="배경, 카드, 탭, 버튼까지 일관된 색상으로 변경합니다." p={p}/>
+ <View style={{flexDirection:'row',flexWrap:'wrap',marginBottom:25,gap:11}}>
+ {ACCENT_OPTIONS.map(t=>{
+  const active=(prefs.accentTone||'orange')===t.id;
+  const color=p.dark?t.dark:t.light;
+  return <Pressable key={t.id} accessibilityRole="button" accessibilityLabel={t.label+' 테마'} accessibilityState={{selected:active}} onPress={()=>onUpdate({accentTone:t.id})}
+   style={{width:'22%',minWidth:72,alignItems:'center',paddingVertical:8,borderWidth:1,borderColor:active?color:p.border,borderRadius:12,backgroundColor:active?p.accentFaint:p.background}}>
+   <View style={{width:31,height:31,borderRadius:17,backgroundColor:color,justifyContent:'center',alignItems:'center'}}>
+   {active?<Feather name="check" size={18} color="#FFFFFF"/>:null}</View>
+   <Text style={{fontSize:11,marginTop:6,color:active?color:p.text,fontWeight:active?'800':'500'}}>{t.label}</Text>
+  </Pressable>;
+ })}
  </View>
  <Divider p={p}/>
  <View style={{minHeight:73,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>

@@ -27,7 +27,7 @@ export function ArticleRow({article,p,featured=false,bookmarked,hideImages,showE
  <View style={{flexDirection:'row',gap:14,alignItems:'flex-start'}}>
  <View style={{flex:1}}>
  <Text style={{fontSize:titleSize,lineHeight:titleSize*1.39,fontWeight:'800',letterSpacing:-0.38,color:p.text}} numberOfLines={featured?4:3}>{article.title}</Text>
- {featured&&showExcerpt&&article.description?<Text numberOfLines={2} style={{fontSize:13.5,color:p.muted,lineHeight:21,marginTop:8}}>{article.description}</Text>:null}
+ {showExcerpt?<Text numberOfLines={featured?3:2} style={{fontSize:13.5,color:p.muted,lineHeight:21,marginTop:8}}>{article.description?.trim()||'공식 피드에 초록이 없습니다. 원문에서 확인하세요.'}</Text>:null}
  </View>
  {img?<Image source={{uri:img}} resizeMode="cover" style={{width:featured?128:112,height:featured?94:84,borderRadius:5,backgroundColor:p.panel}}/>:null}
  </View>

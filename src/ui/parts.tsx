@@ -23,7 +23,7 @@ export function UnderlineTabs({items,selected,onSelect,p,plus,small=false}:{
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingLeft:17,paddingRight:plus?0:10}}>
  {items.map(t=><Pressable accessibilityRole="tab" accessibilityState={{selected:selected===t.id}} key={t.id} onPress={()=>onSelect(t.id)} style={{marginRight:26,paddingHorizontal:2,paddingTop:small?10:15,paddingBottom:13,borderBottomWidth:3,borderBottomColor:selected===t.id?p.accent:'transparent'}}><Text style={{fontSize:small?14:17,fontWeight:selected===t.id?'800':'700',color:selected===t.id?p.accent:p.text}}>{t.label}</Text></Pressable>)}
  </ScrollView>
- {plus?<Pressable onPress={plus} accessibilityRole="button" accessibilityLabel="기관 추가 및 순서 설정" style={{height:49,width:51,alignItems:'center',justifyContent:'center',borderLeftColor:p.border,borderLeftWidth:1}}><Feather name="plus" size={24} color={p.text}/></Pressable>:null}
+ {plus?<Pressable onPress={plus} accessibilityRole="button" accessibilityLabel="기관 추가 및 순서 설정" style={{height:49,width:51,alignItems:'center',justifyContent:'center',}}><Feather name="plus" size={24} color={p.text}/></Pressable>:null}
  </View>;
 }
 export function ActionRow({title,p,onPress,subtitle,icon,end}: {title:string;p:Palette;onPress:()=>void;subtitle?:string;icon?:IconName;end?:React.ReactNode}){
@@ -40,4 +40,17 @@ export function ChoiceChip({label,chosen,p,onPress,remove=false}: {label:string;
 }
 export function KeyValueLabel({title,description,p}: {title:string;description?:string;p:Palette}){
  return <View style={{paddingTop:18,paddingBottom:13}}><Text style={{fontSize:15,fontWeight:'700',color:p.text}}>{title}</Text>{description?<Text style={{fontSize:13,color:p.muted,lineHeight:20,marginTop:6}}>{description}</Text>:null}</View>;
+}
+
+export function RoundedFilterTabs({items,selected,onSelect,p}:{
+ items:{id:string;label:string}[];selected:string;onSelect:(id:string)=>void;p:Palette;
+}){
+ return <View style={{borderBottomWidth:1,borderBottomColor:p.border}}>
+ <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingVertical:10,alignItems:'center'}}>
+ {items.map(t=><Pressable key={t.id} accessibilityRole="tab" accessibilityState={{selected:selected===t.id}} onPress={()=>onSelect(t.id)}
+ style={{paddingHorizontal:16,paddingVertical:9,marginRight:8,borderWidth:1,borderRadius:22,borderColor:selected===t.id?p.accent:p.border,backgroundColor:selected===t.id?p.accentFaint:p.background}}>
+ <Text style={{fontSize:13,fontWeight:'700',color:selected===t.id?p.accent:p.text}}>{t.label}</Text>
+ </Pressable>)}
+ </ScrollView>
+ </View>;
 }

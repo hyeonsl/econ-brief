@@ -53,3 +53,6 @@ feed-settings-qa.png
 qa-*.ps1
 verify-build.ps1
 verify-types.ps1
+
+# Local Android emulator QA screenshots
+qa-*.png
