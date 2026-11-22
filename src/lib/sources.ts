@@ -1,26 +1,43 @@
 import { XMLParser } from 'fast-xml-parser';
 
-export type Channel = { id:string; name:string; url:string };
-export type Agency = { id:string; name:string; short:string; channels:Channel[] };
+export type Channel = { id:string; name:string; nameEn?:string; url:string };
+export type Agency = { id:string; name:string; nameEn?:string; short:string; channels:Channel[] };
 export type Article = { id:string; agency:string; channel:string; title:string; description:string; url:string; date:string; author:string; imageUrl?:string };
 
 export const AGENCIES:Agency[] = [
- {id:'bok',name:'한국은행',short:'BOK',channels:[
-  {id:'issue',name:'BOK 이슈노트',url:'https://www.bok.or.kr/portal/bbs/P0002353/news.rss?menuNo=200433'},
-  {id:'outlook',name:'경제전망',url:'https://www.bok.or.kr/portal/bbs/P0002359/news.rss?menuNo=200066'},
-  {id:'research',name:'BOK 경제연구',url:'https://www.bok.or.kr/imer/bbs/P0002455/news.rss?menuNo=500788'}
+ {id:'bok',name:'한국은행',nameEn:'Bank of Korea',short:'BOK',channels:[
+  {id:'issue',name:'BOK 이슈노트',nameEn:'BOK Issue Notes',url:'https://www.bok.or.kr/portal/bbs/P0002353/news.rss?menuNo=200433'},
+  {id:'outlook',name:'경제전망',nameEn:'Economic Outlook',url:'https://www.bok.or.kr/portal/bbs/P0002359/news.rss?menuNo=200066'},
+  {id:'research',name:'BOK 경제연구',nameEn:'BOK Research',url:'https://www.bok.or.kr/imer/bbs/P0002455/news.rss?menuNo=500788'}
  ]},
- {id:'bis',name:'국제결제은행',short:'BIS',channels:[
+ {id:'bis',name:'국제결제은행',nameEn:'Bank for International Settlements',short:'BIS',channels:[
   {id:'research',name:'BIS·FSI Publications',url:'https://www.bis.org/doclist/bis_fsi_publs.rss'}
  ]},
- {id:'fed',name:'미국 연준',short:'Fed',channels:[
+ {id:'fed',name:'미국 연준',nameEn:'Federal Reserve',short:'Fed',channels:[
   {id:'feds',name:'FEDS',url:'https://www.federalreserve.gov/feeds/feds.xml'},
   {id:'ifdp',name:'IFDP',url:'https://www.federalreserve.gov/feeds/ifdp.xml'},
   {id:'notes',name:'FEDS Notes',url:'https://www.federalreserve.gov/feeds/feds_notes.xml'}
  ]},
- {id:'ecb',name:'유럽중앙은행',short:'ECB',channels:[
+ {id:'ecb',name:'유럽중앙은행',nameEn:'European Central Bank',short:'ECB',channels:[
   {id:'research',name:'Working Papers',url:'https://www.ecb.europa.eu/rss/wppub.html'},
   {id:'bulletin',name:'Research Bulletin',url:'https://www.ecb.europa.eu/rss/rbu.html'}
+ ]},
+ {id:'boc',name:'캐나다 중앙은행',nameEn:'Bank of Canada',short:'BoC',channels:[
+  {id:'working',name:'연구논문',nameEn:'Staff Working Papers',url:'https://www.bankofcanada.ca/content_type/working-papers/feed/'},
+  {id:'notes',name:'분석노트',nameEn:'Staff Analytical Notes',url:'https://www.bankofcanada.ca/content_type/staff-analytical-notes/feed/'},
+  {id:'discussion',name:'토론논문',nameEn:'Staff Discussion Papers',url:'https://www.bankofcanada.ca/content_type/discussion-papers/feed/'},
+  {id:'outlook',name:'통화정책보고서',nameEn:'Monetary Policy Report',url:'https://www.bankofcanada.ca/content_type/mpr/feed/'}
+ ]},
+ {id:'rba',name:'호주 중앙은행',nameEn:'Reserve Bank of Australia',short:'RBA',channels:[
+  {id:'research',name:'연구논문',nameEn:'Research Discussion Papers',url:'https://www.rba.gov.au/rss/rss-cb-rdp.xml'},
+  {id:'bulletin',name:'경제 분석',nameEn:'Bulletin',url:'https://www.rba.gov.au/rss/rss-cb-bulletin.xml'},
+  {id:'stability',name:'금융안정보고서',nameEn:'Financial Stability Review',url:'https://www.rba.gov.au/rss/rss-cb-fsr.xml'},
+  {id:'outlook',name:'통화정책보고서',nameEn:'Statement on Monetary Policy',url:'https://www.rba.gov.au/rss/rss-cb-smp.xml'}
+ ]},
+ {id:'snb',name:'스위스 중앙은행',nameEn:'Swiss National Bank',short:'SNB',channels:[
+  {id:'research',name:'연구논문',nameEn:'Working Papers',url:'https://www.snb.ch/public/rss/en/papers'},
+  {id:'reports',name:'연구보고서',nameEn:'Research Reports',url:'https://www.snb.ch/public/rss/en/researchreports'},
+  {id:'quarterly',name:'분기보고서',nameEn:'Quarterly Bulletin',url:'https://www.snb.ch/public/rss/en/quartbul'}
  ]}
 ];
 

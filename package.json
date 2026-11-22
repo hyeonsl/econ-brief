@@ -42,8 +42,9 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "node --test tests/rss.test.cjs",
-    "test:feeds": "node tests/bis-live.cjs"
+    "test": "node --test tests/*.test.cjs",
+    "test:feeds": "node tests/bis-live.cjs",
+    "test:institutions": "node tests/new-agencies-live.cjs"
   },
   "private": true
 }

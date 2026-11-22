@@ -5,7 +5,8 @@ import {Feather} from '@expo/vector-icons';
 import {AGENCIES,Article,fetchChannel,newestFirst,scoreArticle} from '../lib/sources';
 import {DEFAULT_PREFS,Prefs,bookmarkIds,getKey,loadArticles,loadPrefs,readSummary,saveArticles,saveKey,savePrefs,setBookmark,writeSummary} from '../lib/storage';
 import {paletteFor,articleFontSize} from '../ui/palette';
-import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,UnderlineTabs,RoundedFilterTabs} from '../ui/parts';
+import {t,agencyLabel,channelLabel,type MessageKey} from '../lib/i18n';
+import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,UnderlineTabs,RoundedFilterTabs,TITLE_BAR_HEIGHT} from '../ui/parts';
 import {ArticleRow,dateCaption} from '../ui/article-row';
 import {CustomizeSections} from '../ui/customize';
 import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSettings} from '../ui/settings';
@@ -15,13 +16,15 @@ type Page='main'|'search'|'feedSettings'|'sourcesHome'|'sourcesFeed'|'keywords'|
 type FeedTab='feed'|'following'|'saved';
 const findAgency=(id:string)=>AGENCIES.find(a=>a.id===id);
 const tabItems:{id:Tab;label:string;icon:React.ComponentProps<typeof Feather>['name']}[]=[
- {id:'home',label:'홈',icon:'home'},{id:'feed',label:'피드',icon:'file-text'},{id:'menu',label:'메뉴',icon:'menu'}];
+ {id:'home',label:'Home',icon:'home'},{id:'feed',label:'Feed',icon:'file-text'},{id:'menu',label:'Menu',icon:'menu'}];
 const feedTabItems:{id:FeedTab;label:string}[]=[
- {id:'feed',label:'피드'},{id:'following',label:'구독'},{id:'saved',label:'저장'}];
+ {id:'feed',label:'Feed'},{id:'following',label:'Following'},{id:'saved',label:'Saved'}];
 
 export default function EconBrief(){
  const systemDark=useColorScheme()==='dark';
  const [prefs,setPrefs]=useState<Prefs>(DEFAULT_PREFS);
+ const lang=prefs.language;
+ const tr=(key:MessageKey,vars:Record<string,string|number>={})=>t(lang,key,vars);
  const p=useMemo(()=>paletteFor(prefs.appearance,systemDark,prefs.accentTone),[prefs.appearance,systemDark,prefs.accentTone]);
  const [tab,setTab]=useState<Tab>('home');
  const [page,setPage]=useState<Page>('main');
@@ -81,9 +84,9 @@ export default function EconBrief(){
  }),[tab,prefs.agencies,prefs.homeOrder,homeAgency,feedTab]);
  const collapsibleHeader=(node:React.ReactNode)=><Animated.View style={{
   overflow:'hidden',
-  height:Animated.multiply(headerMotion,72),
+  height:Animated.multiply(headerMotion,TITLE_BAR_HEIGHT),
   opacity:headerMotion
- }}><View style={{height:72}}>{node}</View></Animated.View>;
+ }}><View style={{height:TITLE_BAR_HEIGHT}}>{node}</View></Animated.View>;
 
  const updatePrefs=useCallback((patch:Partial<Prefs>)=>{
   setPrefs(prev=>{const next={...prev,...patch};savePrefs(next).catch(e=>console.warn('Preferences save',e));return next;});
@@ -93,7 +96,7 @@ export default function EconBrief(){
   const jobs=enabled.flatMap(a=>a.channels.filter(c=>
    (current.channels[a.id]||[]).includes(c.id)||(current.feedChannels[a.id]||[]).includes(c.id)
   ).map(c=>({agency:a,channel:c})));
-  if(!jobs.length){setErrors(['선택한 자료 유형이 없습니다.']);return;}
+  if(!jobs.length){setErrors([t(current.language,'noChannels')]);return;}
   setLoading(true);
   const collected:Article[]=[];
   const failed:string[]=[];
@@ -107,7 +110,7 @@ export default function EconBrief(){
    if(collected.length)await saveArticles(collected);
    setItems(await loadArticles());
    setSyncTime(new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}));
-  }catch(e){failed.push('자료 저장 실패: '+String(e));}
+  }catch(e){failed.push(t(current.language,'saveFailed')+': '+String(e));}
   finally{setErrors(failed);setLoading(false);}
  },[]);
  useEffect(()=>{let valid=true;(async()=>{
@@ -140,18 +143,18 @@ export default function EconBrief(){
  const toggleSaved=useCallback(async(id:string)=>{
   const next=!saved.includes(id);
   try{await setBookmark(id,next);setSaved(prev=>next?[...new Set([...prev,id])]:prev.filter(x=>x!==id));}
-  catch(e){Alert.alert('저장 실패',String(e));}
+  catch(e){Alert.alert(tr('saveFailed'),String(e));}
  },[saved]);
  const openDetail=async(a:Article)=>{
   setDetail(a);setSummary('');
   try{setSummary((await readSummary(a.id))||'');}catch{}
  };
- const openOriginal=(a:Article)=>Linking.openURL(a.url).catch(()=>Alert.alert('원문 열기 실패','공식 사이트에 연결할 수 없습니다.'));
+ const openOriginal=(a:Article)=>Linking.openURL(a.url).catch(()=>Alert.alert(tr('officialOpen'),tr('officialUnavailable')));
  const moreOptions=(a:Article)=>{
-  Alert.alert(a.title,'자료 메뉴',[
-   {text:saved.includes(a.id)?'저장 취소':'북마크에 저장',onPress:()=>{void toggleSaved(a.id);}},
-   {text:'공식 원문 보기',onPress:()=>{void openOriginal(a);}},
-   {text:'닫기',style:'cancel'}
+  Alert.alert(a.title,tr('itemMenu'),[
+   {text:saved.includes(a.id)?tr('cancelSave'):tr('bookmark'),onPress:()=>{void toggleSaved(a.id);}},
+   {text:tr('officialOpen'),onPress:()=>{void openOriginal(a);}},
+   {text:tr('close'),style:'cancel'}
   ]);
  };
  const homeItems=useMemo(()=>{
@@ -184,19 +187,19 @@ export default function EconBrief(){
    refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>refresh(prefs)} tintColor={p.accent} colors={[p.accent]}/>}
    ListEmptyComponent={<View style={{paddingTop:80,alignItems:'center',paddingHorizontal:20}}>
     <Feather name="file-text" size={29} color={p.muted}/>
-    <Text style={{fontSize:17,fontWeight:'700',color:p.text,marginTop:17}}>{loading?'최신 자료를 확인하는 중입니다':'표시할 자료가 없습니다'}</Text>
-    <Text style={{fontSize:13,textAlign:'center',lineHeight:21,color:p.muted,marginTop:9}}>구독 기관·자료 유형·키워드를 확인하거나 아래로 당겨 새로고침하세요.</Text>
+    <Text style={{fontSize:17,fontWeight:'700',color:p.text,marginTop:17}}>{tr(loading?'loading':'noItems')}</Text>
+    <Text style={{fontSize:13,textAlign:'center',lineHeight:21,color:p.muted,marginTop:9}}>{tr('noItemsHelp')}</Text>
    </View>}
    renderItem={({item,index})=><ArticleRow article={item} p={p} featured={highlightTop&&index<2} bookmarked={saved.includes(item.id)}
-     hideImages={prefs.hideImages} showExcerpt={prefs.showExcerpts} textSize={prefs.textSize}
+     showExcerpt={prefs.showExcerpts} textSize={prefs.textSize} locale={lang}
      onOpen={()=>void openDetail(item)} onBookmark={()=>void toggleSaved(item.id)} onMore={()=>moreOptions(item)}/>}
   />
   </View>
  );
  const summaryAction=async()=>{
   if(!detail)return;
-  if(!apiKey.trim()){Alert.alert('API 키 필요','AI 설정에서 개인 API 키를 저장하세요.');return;}
-  if(!detail.description){Alert.alert('초록 없음','이 자료에는 초록이 없어 정확한 요약을 생성할 수 없습니다.');return;}
+  if(!apiKey.trim()){Alert.alert(tr('aiKeyNeeded'),tr('aiKeyNeededHelp'));return;}
+  if(!detail.description){Alert.alert(tr('aiNoAbstract'),tr('aiNoAbstractHelp'));return;}
   setAiBusy(true);
   try{
    const model=prefs.aiModel.trim()||'gpt-4.1-mini';
@@ -210,81 +213,80 @@ export default function EconBrief(){
    const j=await req.json();
    if(!req.ok)throw new Error(j?.error?.message||'HTTP '+req.status);
    const result=j?.choices?.[0]?.message?.content;
-   if(typeof result!=='string'||!result.trim())throw new Error('요약을 받지 못했습니다.');
+   if(typeof result!=='string'||!result.trim())throw new Error(tr('aiEmpty'));
    setSummary(result);await writeSummary(detail.id,model,result);
-  }catch(e){Alert.alert('AI 요약 실패',String(e instanceof Error?e.message:e));}
+  }catch(e){Alert.alert(tr('aiError'),String(e instanceof Error?e.message:e));}
   finally{setAiBusy(false);}
  };
- const caption=(count:number)=>count+'개 자료'+(syncTime?' · '+syncTime:'');
- const warning=errors.length?<Pressable onPress={()=>Alert.alert('수집 오류',errors.join('\n').slice(0,2500))} style={{paddingHorizontal:20,paddingVertical:9,backgroundColor:p.accentFaint}}><Text style={{fontSize:12,color:p.accent}}>일부 채널에서 자료를 가져오지 못했습니다 ({errors.length}) · 자세히</Text></Pressable>:null;
+ const warning=errors.length?<Pressable onPress={()=>Alert.alert(tr('sourceError'),errors.join('\n').slice(0,2500))} style={{paddingHorizontal:20,paddingVertical:9,backgroundColor:p.accentFaint}}><Text style={{fontSize:12,color:p.accent}}>{tr('sourceErrorShort',{count:errors.length})}</Text></Pressable>:null;
 
  const homeScreen=<>
   {collapsibleHeader(<>
-   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingLeft:20,paddingRight:12,height:72}}>
-    <Text style={{fontSize:29,color:p.text,fontWeight:'800',letterSpacing:-1}}>Econ<Text style={{color:p.accent}}>Brief</Text></Text>
-    <IconButton name="search" label="자료 검색" p={p} onPress={()=>navigate('search')} size={25}/>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingLeft:18,paddingRight:9,height:TITLE_BAR_HEIGHT}}>
+    <Text style={{fontSize:23,color:p.text,fontWeight:'800',letterSpacing:-0.8}}>Econ<Text style={{color:p.accent}}>Brief</Text></Text>
+    <IconButton name="search" label={tr('search')} p={p} onPress={()=>navigate('search')} size={25}/>
    </View>
   </>)}
-  <UnderlineTabs p={p} selected={homeAgency} onSelect={id=>{setHomeAgency(id);setHomeType('all');expandHeader();}}
+  <UnderlineTabs p={p} locale={lang} selected={homeAgency} onSelect={id=>{setHomeAgency(id);setHomeType('all');expandHeader();}}
     items={[{id:'today',label:'Today'},...prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=>({id,label:findAgency(id)?.short||id}))]}
     plus={()=>setSheet(true)}/>
    {homeAgency!=='today'?<RoundedFilterTabs p={p} selected={homeType} onSelect={setHomeType} items={[
-    {id:'all',label:'전체'},
-    ...(findAgency(homeAgency)?.channels||[]).filter(c=>(prefs.channels[homeAgency]||[]).includes(c.id)).map(c=>({id:c.id,label:c.name}))
+    {id:'all',label:tr('all')},
+    ...(findAgency(homeAgency)?.channels||[]).filter(c=>(prefs.channels[homeAgency]||[]).includes(c.id)).map(c=>({id:c.id,label:channelLabel(c,lang)}))
    ]}/>:null}
   {warning}
   {renderList(homeItems,homeAgency==='today')}
  </>;
  const feedScreen=<>
   {collapsibleHeader(<>
-   <TopBar title="내 피드" p={p} action={<IconButton name="settings" label="피드 맞춤 설정" p={p} size={25} onPress={()=>navigate('feedSettings')}/>}/>
+   <TopBar title={tr('myFeed')} locale={lang} p={p} action={<IconButton name="settings" label={tr('feedSettings')} p={p} size={25} onPress={()=>navigate('feedSettings')}/>}/>
   </>)}
-   <UnderlineTabs p={p} selected={feedTab} onSelect={id=>{setFeedTab(id as FeedTab);expandHeader();}} items={feedTabItems.map(({id,label})=>({id,label}))}/>
-   {feedTab==='feed'?<RoundedFilterTabs p={p} selected={feedKeyword} onSelect={setFeedKeyword} items={[{id:'all',label:'모든 키워드'},...prefs.keywords.map(k=>({id:k,label:k}))]}/>:null}
+   <UnderlineTabs p={p} selected={feedTab} onSelect={id=>{setFeedTab(id as FeedTab);expandHeader();}} items={feedTabItems.map(({id})=>({id,label:tr(id==='following'?'following':id==='saved'?'saved':'feed')}))}/>
+   {feedTab==='feed'?<RoundedFilterTabs p={p} selected={feedKeyword} onSelect={setFeedKeyword} items={[{id:'all',label:tr('allKeywords')},...prefs.keywords.map(k=>({id:k,label:k}))]}/>:null}
   {warning}
   {renderList(feedItems)}
  </>;
  const menuScreen=<>
-  <TopBar title="메뉴" p={p} action={<IconButton name="settings" label="환경설정" p={p} size={24} onPress={()=>navigate('preferences')}/>}/>
+  <TopBar title={tr('menu')} locale={lang} p={p} action={<IconButton name="settings" label={tr('preferences')} p={p} size={24} onPress={()=>navigate('preferences')}/>}/>
   <ScrollView contentContainerStyle={{paddingHorizontal:20,paddingBottom:45}}>
-   <KeyValueLabel p={p} title="관심 주제" description="등록한 주제로 맞춤 피드를 탐색합니다."/>
+   <KeyValueLabel p={p} title={tr('topics')} description={tr('topicsHelp')}/>
    <View style={{flexDirection:'row',flexWrap:'wrap',marginBottom:12}}>
     {prefs.keywords.slice(0,7).map(word=><ChoiceChip key={word} p={p} label={word} onPress={()=>{setFeedTab('feed');setFeedKeyword(word);switchTab('feed');}}/>)}
    </View>
    <Divider p={p}/>
-   <KeyValueLabel p={p} title="기관 바로가기"/>
-   {prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=><ActionRow key={id} p={p} title={findAgency(id)?.name||id} subtitle={(findAgency(id)?.channels||[]).filter(c=>(prefs.channels[id]||[]).includes(c.id)).map(c=>c.name).join(' · ')} onPress={()=>{switchTab('home');setHomeAgency(id);}}/>)}
-   <ActionRow title="기관 탭 추가·순서 조절" p={p} icon="plus" onPress={()=>setSheet(true)}/>
-   <KeyValueLabel p={p} title="관리 및 설정"/>
-   <ActionRow title="피드 맞춤 설정" p={p} icon="sliders" subtitle="구독 기관, 키워드, AI 설정" onPress={()=>navigate('feedSettings')}/>
-   <ActionRow title="홈 기관·자료 유형 선택" p={p} icon="layers" onPress={()=>navigate('sourcesHome')}/>
-   <ActionRow title="환경설정" p={p} icon="settings" subtitle="화면 테마 · 이미지 · 글자 크기" onPress={()=>navigate('preferences')}/>
-   <ActionRow title="AI 요약 설정" p={p} icon="cpu" onPress={()=>navigate('ai')}/>
-   <ActionRow title="앱 정보 및 이용 안내" p={p} icon="info" onPress={()=>navigate('about')}/>
+   <KeyValueLabel p={p} title={tr('quickSources')}/>
+   {prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=><ActionRow key={id} p={p} title={agencyLabel(findAgency(id),lang)||id} subtitle={(findAgency(id)?.channels||[]).filter(c=>(prefs.channels[id]||[]).includes(c.id)).map(c=>channelLabel(c,lang)).join(' · ')} onPress={()=>{switchTab('home');setHomeAgency(id);}}/>)}
+   <ActionRow title={tr('editSources')} p={p} icon="plus" onPress={()=>setSheet(true)}/>
+   <KeyValueLabel p={p} title={tr('management')}/>
+   <ActionRow title={tr('feedSettings')} p={p} icon="sliders" subtitle={tr('personalFeedHelp')} onPress={()=>navigate('feedSettings')}/>
+   <ActionRow title={tr('homeSourcesAction')} p={p} icon="layers" onPress={()=>navigate('sourcesHome')}/>
+   <ActionRow title={tr('preferences')} p={p} icon="settings" subtitle={tr('preferencesHelp')} onPress={()=>navigate('preferences')}/>
+   <ActionRow title={tr('aiSettingsAction')} p={p} icon="cpu" onPress={()=>navigate('ai')}/>
+   <ActionRow title={tr('about')} p={p} icon="info" onPress={()=>navigate('about')}/>
   </ScrollView>
  </>;
 
  const detailScreen=detail?<View style={{flex:1}}>
-  <TopBar title="자료 읽기" p={p} onBack={()=>setDetail(null)}
-   action={<IconButton name={saved.includes(detail.id)?'bookmark':'bookmark'} label="북마크" p={p} onPress={()=>toggleSaved(detail.id)}/>}/>
+  <TopBar title={tr('details')} locale={lang} p={p} onBack={()=>setDetail(null)}
+   action={<IconButton name={saved.includes(detail.id)?'bookmark':'bookmark'} label={tr('bookmark')} p={p} onPress={()=>toggleSaved(detail.id)}/>}/>
   <ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:50}}>
    <Text style={{fontSize:13,fontWeight:'800',color:p.accent,marginTop:20}}>
-    {findAgency(detail.agency)?.name} · {findAgency(detail.agency)?.channels.find(c=>c.id===detail.channel)?.name}
+    {agencyLabel(findAgency(detail.agency),lang)} · {channelLabel(findAgency(detail.agency)?.channels.find(c=>c.id===detail.channel),lang)}
    </Text>
    <Text style={{fontWeight:'800',color:p.text,letterSpacing:-0.5,fontSize:articleFontSize(prefs.textSize)+7,lineHeight:(articleFontSize(prefs.textSize)+7)*1.4,marginTop:13}}>{detail.title}</Text>
-   <Text style={{color:p.muted,fontSize:12,marginTop:16,marginBottom:22}}>{dateCaption(detail.date)}{detail.author?' · '+detail.author:''}</Text>
+   <Text style={{color:p.muted,fontSize:12,marginTop:16,marginBottom:22}}>{dateCaption(detail.date,lang)}{detail.author?' · '+detail.author:''}</Text>
    <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:30}}>
-    <Pressable onPress={()=>openOriginal(detail)} style={{paddingHorizontal:18,backgroundColor:p.accent,borderRadius:25,paddingVertical:13,flexDirection:'row',gap:8}}><Feather name="external-link" color="#FFF" size={17}/><Text style={{color:'#FFF',fontWeight:'800'}}>공식 원문 열기</Text></Pressable>
-    <Pressable onPress={()=>toggleSaved(detail.id)} accessibilityLabel="저장" style={{padding:11,borderWidth:1,borderColor:p.border,borderRadius:25}}><Feather name="bookmark" color={saved.includes(detail.id)?p.accent:p.text} size={20}/></Pressable>
+    <Pressable onPress={()=>openOriginal(detail)} style={{paddingHorizontal:18,backgroundColor:p.accent,borderRadius:25,paddingVertical:13,flexDirection:'row',gap:8}}><Feather name="external-link" color="#FFF" size={17}/><Text style={{color:'#FFF',fontWeight:'800'}}>{tr('officialOpen')}</Text></Pressable>
+    <Pressable onPress={()=>toggleSaved(detail.id)} accessibilityLabel={tr('save')} style={{padding:11,borderWidth:1,borderColor:p.border,borderRadius:25}}><Feather name="bookmark" color={saved.includes(detail.id)?p.accent:p.text} size={20}/></Pressable>
    </View>
    <Divider p={p}/>
-   <KeyValueLabel title="초록 · 피드 발췌" p={p}/>
-   <Text style={{fontSize:Math.max(15,articleFontSize(prefs.textSize)-1),lineHeight:articleFontSize(prefs.textSize)*1.6,color:p.text}}>{detail.description||'이 자료의 RSS에는 초록이 포함되어 있지 않습니다. 공식 원문을 참조하세요.'}</Text>
+   <KeyValueLabel title={tr('abstractTitle')} p={p}/>
+   <Text style={{fontSize:Math.max(15,articleFontSize(prefs.textSize)-1),lineHeight:articleFontSize(prefs.textSize)*1.6,color:p.text}}>{detail.description||tr('noAbstract')}</Text>
    <View style={{marginTop:32,borderTopWidth:1,borderTopColor:p.border,paddingTop:21}}>
-    <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Feather name="cpu" size={22} color={p.accent}/><Text style={{fontSize:19,fontWeight:'800',color:p.text}}>AI 읽기 도우미</Text></View>
-    <Text style={{fontSize:12,lineHeight:20,color:p.muted,marginVertical:12}}>AI는 현재 표시된 초록·발췌만 분석합니다. PDF 전문을 읽은 결과가 아닙니다.</Text>
+    <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Feather name="cpu" size={22} color={p.accent}/><Text style={{fontSize:19,fontWeight:'800',color:p.text}}>{tr('aiHelper')}</Text></View>
+    <Text style={{fontSize:12,lineHeight:20,color:p.muted,marginVertical:12}}>{tr('aiExcerptNotice')}</Text>
     {summary?<Text style={{fontSize:15,lineHeight:24,color:p.text,marginVertical:16}}>{summary}</Text>:null}
-    <Pressable onPress={summaryAction} disabled={aiBusy} style={{paddingVertical:14,borderRadius:9,backgroundColor:p.accent,alignItems:'center',opacity:aiBusy?0.6:1}}><Text style={{fontWeight:'800',color:'#FFF'}}>{aiBusy?'요약 중...':summary?'요약 다시 생성':'AI 요약 생성'}</Text></Pressable>
+    <Pressable onPress={summaryAction} disabled={aiBusy} style={{paddingVertical:14,borderRadius:9,backgroundColor:p.accent,alignItems:'center',opacity:aiBusy?0.6:1}}><Text style={{fontWeight:'800',color:'#FFF'}}>{tr(aiBusy?'aiGenerating':summary?'aiAgain':'aiGenerate')}</Text></Pressable>
    </View>
   </ScrollView>
  </View>:null;
@@ -297,24 +299,24 @@ export default function EconBrief(){
   if(page==='keywords')return <KeywordSettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs}/>;
   if(page==='preferences')return <PreferenceSettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs}/>;
   if(page==='ai')return <AISettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs} apiKey={apiKey} onApiKey={setApiKey}
-   saveSecret={async()=>{try{await saveKey(apiKey);Alert.alert('저장 완료','API 키가 기기 보안 저장소에 저장되었습니다.');}catch(e){Alert.alert('저장 실패',String(e));}}}/>;
+   saveSecret={async()=>{try{await saveKey(apiKey);Alert.alert(tr('keySaved'),tr('keySavedHelp'));}catch(e){Alert.alert(tr('saveFailed'),String(e));}}}/>;
   if(page==='search')return <>
-   <TopBar title="자료 검색" p={p} onBack={goBack}/>
+   <TopBar title={tr('search')} locale={lang} p={p} onBack={goBack}/>
    <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:p.border,backgroundColor:p.input,borderRadius:10,marginHorizontal:20,marginBottom:12,paddingHorizontal:12}}>
     <Feather name="search" size={20} color={p.muted}/>
-    <TextInput autoFocus placeholder="제목·초록·기관 검색" placeholderTextColor={p.muted} value={search} onChangeText={setSearch} returnKeyType="search" style={{flex:1,fontSize:16,color:p.text,minHeight:50,marginHorizontal:12}}/>
-    {search?<IconButton name="x" p={p} label="검색어 지우기" size={19} onPress={()=>setSearch('')}/>:null}
+    <TextInput autoFocus placeholder={tr('searchPlaceholder')} placeholderTextColor={p.muted} value={search} onChangeText={setSearch} returnKeyType="search" style={{flex:1,fontSize:16,color:p.text,minHeight:50,marginHorizontal:12}}/>
+    {search?<IconButton name="x" p={p} label={tr('close')} size={19} onPress={()=>setSearch('')}/>:null}
    </View>
-   <Text style={{fontSize:12,color:p.muted,paddingHorizontal:20,paddingVertical:12}}>{search?searchItems.length+'개 결과':'저장된 자료에서 검색합니다.'}</Text>
+   <Text style={{fontSize:12,color:p.muted,paddingHorizontal:20,paddingVertical:12}}>{search?tr('searchCount',{count:searchItems.length}):tr('searchHint')}</Text>
    {renderList(searchItems)}
   </>;
   return <>
-   <TopBar title="EconBrief 정보" p={p} onBack={goBack}/>
+   <TopBar title={tr('aboutTitle')} locale={lang} p={p} onBack={goBack}/>
    <ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:50}}>
-    <KeyValueLabel p={p} title="경제연구를 읽는 가장 빠른 방법" description="여러 경제연구기관의 공식 공개 자료를 개인 관심사에 따라 통합해 읽는 앱입니다."/>
-    <ActionRow p={p} title="공식 RSS 및 API" subtitle="한국은행, BIS, 미국 연준, ECB" onPress={()=>Alert.alert('데이터 제공 기관','게시물은 각 기관의 공식 RSS에서 직접 가져옵니다.')}/>
-    <KeyValueLabel p={p} title="자료의 권리" description="자료 및 이미지의 권리는 원저작자에게 있습니다. 전문 PDF는 앱에서 재배포하지 않고 공식 출처로 연결합니다."/>
-    <KeyValueLabel p={p} title="개인 데이터" description="구독 정보와 저장한 자료는 기기의 SQLite에 보관됩니다. AI API 키는 보안 저장소에 저장됩니다."/>
+    <KeyValueLabel p={p} title={tr('aboutHeading')} description={tr('aboutDescription')}/>
+    <ActionRow p={p} title={tr('sourceList')} subtitle={AGENCIES.map(x=>x.short).join(', ')} onPress={()=>Alert.alert(tr('sourceList'),tr('sourceInfo'))}/>
+    <KeyValueLabel p={p} title={tr('rights')} description={tr('rightsHelp')}/>
+    <KeyValueLabel p={p} title={tr('privacy')} description={tr('privacyHelp')}/>
    </ScrollView>
   </>;
  };
@@ -323,14 +325,14 @@ export default function EconBrief(){
  return <SafeAreaView edges={['top','bottom']} style={{flex:1,backgroundColor:p.background}}>
   <StatusBar barStyle={p.dark?'light-content':'dark-content'}/>
   <View style={{flex:1}}>{content()}</View>
-  {showBottom?<View style={{height:66,flexDirection:'row',backgroundColor:p.background}}>
+  {showBottom?<View style={{height:54,flexDirection:'row',backgroundColor:p.background}}>
    {tabItems.map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityState={{selected:tab===item.id}}
     onPress={()=>switchTab(item.id)} style={{flex:1,justifyContent:'center',alignItems:'center',gap:4}}>
-    <Feather name={item.icon} color={tab===item.id?p.accent:p.text} size={24}/>
-    <Text style={{fontWeight:'700',fontSize:12,color:tab===item.id?p.accent:p.text}}>{item.label}</Text>
+    <Feather name={item.icon} color={tab===item.id?p.accent:p.text} size={21}/>
+    <Text style={{fontWeight:'700',fontSize:10,color:tab===item.id?p.accent:p.text}}>{tr(item.id)}</Text>
    </Pressable>)}
   </View>:null}
-  <CustomizeSections p={p} visible={sheet} selected={prefs.homeOrder.filter(id=>prefs.agencies.includes(id))}
+  <CustomizeSections p={p} locale={lang} visible={sheet} selected={prefs.homeOrder.filter(id=>prefs.agencies.includes(id))}
    onChange={order=>{updatePrefs({homeOrder:order,agencies:order});if(homeAgency!=='today'&&!order.includes(homeAgency))setHomeAgency('today');}}
    onClose={()=>{setSheet(false);void refresh(prefs);}}/>
  </SafeAreaView>;

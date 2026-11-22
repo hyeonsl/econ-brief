@@ -11,10 +11,10 @@ Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입
 - **피드**: 피드(선택 기관·자료 유형·키워드 필터) / 구독(키워드 제한 없는 구독 자료) / 저장(북마크). 별도 자료건수·갱신 행 제거, 키워드는 둥근 버튼 형태
 - **피드 설정**: 기관·자료 유형, 키워드, 사용자의 AI API 키·모델·요약 언어·형식
 - **메뉴**: 관심 주제, 기관 바로가기, 구독 및 AI 설정, 환경설정
-- **환경설정**: Light / System / Dark 및 오렌지·오션 블루·에메랄드·바이올렛·틸·로즈·레드·골드 8종 전체 컬러 테마(배경·패널·선택 탭·버튼), 피드 이미지 숨김, 초록 표시, 글자 크기, 오프라인 저장 범위 안내
+- **환경설정**: 한국어·English 언어 전환, Light / System / Dark, 8가지 전체 컬러 테마, 초록 표시 및 글자 크기, 오프라인 저장 범위 안내. 이미지 숨기기 설정은 제거했습니다.
 - **자료**: 제목 우선 헤드라인과 모든 카드의 초록(원본 RSS에 없으면 사실 안내), 기관·유형·상대 발행 시각, RSS 이미지가 존재할 때만 썸네일, 북마크·더보기, 상세 화면 및 공식 원문 링크
 
-기본 테마는 다크+오렌지이며 사용자 설정으로 8가지 전체 색상 팔레트와 Light/System/Dark를 조합할 수 있습니다. 홈·피드에서 목록을 아래로 스크롤하면 최상단 제목 영역만 접히며, 기관·자료 유형·피드 필터 탭은 상단에 고정됩니다. 위로 스크롤하면 제목이 다시 펼쳐집니다. 선택바와 하단 메뉴바의 수평 구분선은 표시하지 않습니다. 목록 위에서 좌우로 스와이프하면 홈 기관 탭 또는 피드·구독·저장 탭을 변경할 수 있습니다.
+기본 UI 언어는 한국어이며 설정에서 English로 전환할 수 있습니다(원문 제목과 초록은 번역하지 않습니다). 기본 테마는 다크+오렌지이며 사용자 설정으로 8가지 전체 색상 팔레트와 Light/System/Dark를 조합할 수 있습니다. 홈·피드에서 목록을 아래로 스크롤하면 최상단 제목 영역만 접히며, 기관·자료 유형·피드 필터 탭은 상단에 고정됩니다. 위로 스크롤하면 제목이 다시 펼쳐집니다. 선택바와 하단 메뉴바의 수평 구분선은 표시하지 않습니다. 목록 위에서 좌우로 스와이프하면 홈 기관 탭 또는 피드·구독·저장 탭을 변경할 수 있습니다.
 
 ## 기관
 
@@ -24,6 +24,9 @@ Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입
 | BIS | BIS·FSI Publications (RSS 1.0/RDF) |
 | 미국 연준 (Fed) | FEDS, IFDP, FEDS Notes |
 | ECB | Working Papers, Research Bulletin |
+| 캐나다 중앙은행 (BoC) | Staff Working Papers, Staff Analytical Notes, Staff Discussion Papers, Monetary Policy Report |
+| 호주 중앙은행 (RBA) | Research Discussion Papers, Bulletin, Financial Stability Review, Statement on Monetary Policy |
+| 스위스 중앙은행 (SNB) | Working Papers, Research Reports, Quarterly Bulletin |
 
 공통 수집·정규화 코드는 `src/lib/sources.ts`, 로컬 SQLite/SecureStore는 `src/lib/storage.ts`에 있습니다.
 
@@ -32,15 +35,17 @@ Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입
 ```powershell
 npm install
 npx tsc --noEmit
-node verify-feeds.cjs
+npm test
+npm run test:feeds
+npm run test:institutions
 npx expo export --platform android
 ```
 
 ### Windows Android 빌드
 
-원본 프로젝트는 `C:\Users\gumtr\Workspace\Projects\.agent\econbrief`에 보관합니다. Windows CMake의 경로 길이 문제 때문에 실제 네이티브 빌드는 짧은 임시 경로 `C:\eb`에서 수행했습니다. 최신 코드 동기화 후 `build-standalone.ps1`로 APK를 만들 수 있습니다.
+원본 프로젝트는 `C:\Users\gumtr\Workspace\Projects\.agent\econbrief`에 보관합니다. Windows CMake의 경로 길이 문제 때문에 실제 네이티브 빌드는 짧은 임시 경로 `C:\eb`에서 수행했습니다. 현재 코드는 Metro 개발 모드로 Android 에뮬레이터에서 검증했습니다. 독립 실행형 릴리스 APK는 경로 길이 제한으로 아직 생성하지 못했습니다.
 
-- `econbrief-debug.apk`: Metro 개발 서버 연결이 필요한 네이티브 개발용 APK. 현재 소스코드의 변경사항은 Metro를 통해 로드하며, 이 파일만으로 최신 JavaScript 기능을 독립 실행할 수는 없습니다.
+- `econbrief-debug.apk`: Metro 개발 서버 연결이 필요한 네이티브 개발용 APK. 이번 UI 변경은 해당 개발 앱에 최신 Metro 번들로 실행했으며 기존 APK만으로 최신 JavaScript 기능을 독립 실행할 수는 없습니다.
 - 독립 실행형 릴리스 APK는 **아직 생성하지 못했습니다**. Windows 환경의 Android SDK CMake 3.22.1/Ninja에서 React Native 새 아키텍처의 C++ 객체 경로 길이 제한으로 `assembleRelease`가 실패했습니다. 별도 최신 CMake/빌드 환경에서 추가 검증이 필요합니다.
 
 ## 데이터/보안/기능 범위

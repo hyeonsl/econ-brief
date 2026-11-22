@@ -2,6 +2,8 @@ import React from 'react';
 import {ScrollView,Text,Pressable,View,StyleSheet} from 'react-native';
 import {Feather} from '@expo/vector-icons';
 import type {Palette} from './palette';
+import {t,type Locale} from '../lib/i18n';
+export const TITLE_BAR_HEIGHT=54;
 export type IconName=React.ComponentProps<typeof Feather>['name'];
 
 export function IconButton({name, onPress,p,size=23,label}: {name:IconName;onPress:()=>void;p:Palette;size?:number;label:string}){
@@ -9,21 +11,21 @@ export function IconButton({name, onPress,p,size=23,label}: {name:IconName;onPre
 }
 export function Divider({p}:{p:Palette}){return <View style={{height:StyleSheet.hairlineWidth,backgroundColor:p.border}}/>;}
 export function SmallMeta({children,p}:{children:React.ReactNode;p:Palette}){return <Text style={{color:p.muted,fontSize:12,lineHeight:18}}>{children}</Text>;}
-export function TopBar({title,p,onBack,action,subtitle}: {title:string;p:Palette;onBack?:()=>void;action?:React.ReactNode;subtitle?:string}){
- return <View style={{height:72,paddingHorizontal:20,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
- {onBack?<IconButton name="chevron-left" label="뒤로" onPress={onBack} p={p} size={27}/>:null}
- <View style={{flex:1,paddingLeft:onBack?6:0}}><Text style={{fontSize:onBack?21:29,fontWeight:'800',letterSpacing:-0.65,color:p.text}}>{title}</Text>{subtitle?<SmallMeta p={p}>{subtitle}</SmallMeta>:null}</View>
+export function TopBar({title,p,onBack,action,subtitle,locale='ko'}: {title:string;p:Palette;onBack?:()=>void;action?:React.ReactNode;subtitle?:string;locale?:Locale}){
+ return <View style={{height:TITLE_BAR_HEIGHT,paddingHorizontal:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+ {onBack?<IconButton name="chevron-left" label={t(locale,'back')} onPress={onBack} p={p} size={27}/>:null}
+ <View style={{flex:1,paddingLeft:onBack?6:0}}><Text style={{fontSize:onBack?18:23,fontWeight:'800',letterSpacing:-0.65,color:p.text}}>{title}</Text>{subtitle?<SmallMeta p={p}>{subtitle}</SmallMeta>:null}</View>
  {action||null}
  </View>;
 }
-export function UnderlineTabs({items,selected,onSelect,p,plus,small=false}:{
- items:{id:string;label:string}[];selected:string;onSelect:(id:string)=>void;p:Palette;plus?:()=>void;small?:boolean;
+export function UnderlineTabs({items,selected,onSelect,p,plus,small=false,locale='ko'}:{
+ items:{id:string;label:string}[];selected:string;onSelect:(id:string)=>void;p:Palette;plus?:()=>void;small?:boolean;locale?:Locale;
 }){
  return <View style={{flexDirection:'row',alignItems:'center'}}> 
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingLeft:17,paddingRight:plus?0:10}}>
  {items.map(t=><Pressable accessibilityRole="tab" accessibilityState={{selected:selected===t.id}} key={t.id} onPress={()=>onSelect(t.id)} style={{marginRight:26,paddingHorizontal:2,paddingTop:small?10:15,paddingBottom:13,borderBottomWidth:3,borderBottomColor:selected===t.id?p.accent:'transparent'}}><Text style={{fontSize:small?14:17,fontWeight:selected===t.id?'800':'700',color:selected===t.id?p.accent:p.text}}>{t.label}</Text></Pressable>)}
  </ScrollView>
- {plus?<Pressable onPress={plus} accessibilityRole="button" accessibilityLabel="기관 추가 및 순서 설정" style={{height:49,width:51,alignItems:'center',justifyContent:'center',}}><Feather name="plus" size={24} color={p.text}/></Pressable>:null}
+ {plus?<Pressable onPress={plus} accessibilityRole="button" accessibilityLabel={t(locale,'editSources')} style={{height:49,width:51,alignItems:'center',justifyContent:'center',}}><Feather name="plus" size={24} color={p.text}/></Pressable>:null}
  </View>;
 }
 export function ActionRow({title,p,onPress,subtitle,icon,end}: {title:string;p:Palette;onPress:()=>void;subtitle?:string;icon?:IconName;end?:React.ReactNode}){

@@ -3,15 +3,16 @@ import * as SecureStore from 'expo-secure-store';
 import type { Article } from './sources';
 import { cleanFeedText } from './sources';
 import type { AccentTone } from '../ui/palette';
+import type { Locale } from './i18n';
 
-export type Prefs={ agencies:string[]; homeOrder:string[]; channels:Record<string,string[]>; feedAgencies:string[]; feedChannels:Record<string,string[]>; keywords:string[]; aiProvider:string; aiModel:string; aiLanguage:string; aiStyle:string; appearance:'light'|'system'|'dark'; accentTone:AccentTone; hideImages:boolean; showExcerpts:boolean; textSize:'normal'|'large'|'extra' };
+export type Prefs={ agencies:string[]; homeOrder:string[]; channels:Record<string,string[]>; feedAgencies:string[]; feedChannels:Record<string,string[]>; keywords:string[]; aiProvider:string; aiModel:string; aiLanguage:string; aiStyle:string; appearance:'light'|'system'|'dark'; accentTone:AccentTone; language:Locale; showExcerpts:boolean; textSize:'normal'|'large'|'extra' };
 export const DEFAULT_PREFS:Prefs={
  agencies:['bok','bis','fed','ecb'],homeOrder:['bok','bis','fed','ecb'],
- channels:{bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin']},
+ channels:{bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin'],boc:['working','notes','discussion','outlook'],rba:['research','bulletin','stability','outlook'],snb:['research','reports','quarterly']},
  feedAgencies:['bok','bis','fed','ecb'],
- feedChannels:{bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin']},
+ feedChannels:{bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin'],boc:['working','notes','discussion','outlook'],rba:['research','bulletin','stability','outlook'],snb:['research','reports','quarterly']},
  keywords:['인플레이션','통화정책','inflation','monetary policy'],
- aiProvider:'openai',aiModel:'gpt-4.1-mini',aiLanguage:'한국어',aiStyle:'핵심 3문장', appearance:'dark',accentTone:'orange',hideImages:false,showExcerpts:true,textSize:'normal'
+ aiProvider:'openai',aiModel:'gpt-4.1-mini',aiLanguage:'한국어',aiStyle:'핵심 3문장', appearance:'dark',accentTone:'orange',language:'ko',showExcerpts:true,textSize:'normal'
 };
 let dbPromise:Promise<SQLite.SQLiteDatabase>|undefined;
 export async function db(){
@@ -26,7 +27,7 @@ export async function db(){
 export async function loadPrefs():Promise<Prefs>{
  const conn=await db();const row=await conn.getFirstAsync<{value:string}>("SELECT value FROM settings WHERE key='prefs'");
  if(!row)return DEFAULT_PREFS;
- try{const parsed=JSON.parse(row.value);return {...DEFAULT_PREFS,...parsed};}catch{return DEFAULT_PREFS;}
+ try{const parsed=JSON.parse(row.value);const {hideImages:_legacy,...rest}=parsed;return {...DEFAULT_PREFS,...rest,language:rest.language==='en'?'en':'ko',channels:{...DEFAULT_PREFS.channels,...rest.channels},feedChannels:{...DEFAULT_PREFS.feedChannels,...rest.feedChannels}};}catch{return DEFAULT_PREFS;}
 }
 export async function savePrefs(v:Prefs){const conn=await db();await conn.runAsync("INSERT OR REPLACE INTO settings(key,value) VALUES('prefs',?)",JSON.stringify(v));}
 export async function loadArticles():Promise<Article[]>{const rows=await (await db()).getAllAsync<Article>('SELECT * FROM items ORDER BY date DESC LIMIT 1500');return rows.map(a=>({...a,description:cleanFeedText(a.description||'')}));}
