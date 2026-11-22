@@ -2,20 +2,22 @@ import * as SQLite from 'expo-sqlite';
 import * as SecureStore from 'expo-secure-store';
 import type { Article } from './sources';
 
-export type Prefs={ agencies:string[]; homeOrder:string[]; channels:Record<string,string[]>; feedAgencies:string[]; feedChannels:Record<string,string[]>; keywords:string[]; aiProvider:string; aiModel:string; aiLanguage:string; aiStyle:string };
+export type Prefs={ agencies:string[]; homeOrder:string[]; channels:Record<string,string[]>; feedAgencies:string[]; feedChannels:Record<string,string[]>; keywords:string[]; aiProvider:string; aiModel:string; aiLanguage:string; aiStyle:string; appearance:'light'|'system'|'dark'; hideImages:boolean; showExcerpts:boolean; textSize:'normal'|'large'|'extra' };
 export const DEFAULT_PREFS:Prefs={
  agencies:['bok','bis','fed','ecb'],homeOrder:['bok','bis','fed','ecb'],
  channels:{bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin']},
  feedAgencies:['bok','bis','fed','ecb'],
  feedChannels:{bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin']},
  keywords:['인플레이션','통화정책','inflation','monetary policy'],
- aiProvider:'openai',aiModel:'gpt-4.1-mini',aiLanguage:'한국어',aiStyle:'핵심 3문장'
+ aiProvider:'openai',aiModel:'gpt-4.1-mini',aiLanguage:'한국어',aiStyle:'핵심 3문장', appearance:'dark',hideImages:false,showExcerpts:true,textSize:'normal'
 };
 let dbPromise:Promise<SQLite.SQLiteDatabase>|undefined;
 export async function db(){
  if(!dbPromise)dbPromise=(async()=>{
   const conn=await SQLite.openDatabaseAsync('econbrief.db');
   await conn.execAsync("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS items(id TEXT PRIMARY KEY,agency TEXT,channel TEXT,title TEXT,description TEXT,url TEXT,date TEXT,author TEXT); CREATE TABLE IF NOT EXISTS bookmarks(id TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS summaries(id TEXT PRIMARY KEY,model TEXT,body TEXT);");
+  const columns=await conn.getAllAsync<{name:string}>('PRAGMA table_info(items)');
+  if(!columns.some(col=>col.name==='imageUrl'))await conn.execAsync('ALTER TABLE items ADD COLUMN imageUrl TEXT;');
   return conn;
  })();return dbPromise;
 }
@@ -28,7 +30,7 @@ export async function savePrefs(v:Prefs){const conn=await db();await conn.runAsy
 export async function loadArticles():Promise<Article[]>{return (await db()).getAllAsync<Article>('SELECT * FROM items ORDER BY date DESC LIMIT 1500');}
 export async function saveArticles(items:Article[]){
  const conn=await db();
- await conn.withTransactionAsync(async()=>{for(const a of items) await conn.runAsync('INSERT OR REPLACE INTO items(id,agency,channel,title,description,url,date,author) VALUES(?,?,?,?,?,?,?,?)',a.id,a.agency,a.channel,a.title,a.description,a.url,a.date,a.author);});
+ await conn.withTransactionAsync(async()=>{for(const a of items) await conn.runAsync('INSERT OR REPLACE INTO items(id,agency,channel,title,description,url,date,author,imageUrl) VALUES(?,?,?,?,?,?,?,?,?)',a.id,a.agency,a.channel,a.title,a.description,a.url,a.date,a.author,a.imageUrl||null);});
 }
 export async function bookmarkIds(){const rows=await (await db()).getAllAsync<{id:string}>('SELECT id FROM bookmarks');return rows.map(x=>x.id);}
 export async function setBookmark(id:string,enabled:boolean){const conn=await db();if(enabled)await conn.runAsync('INSERT OR IGNORE INTO bookmarks(id) VALUES(?)',id);else await conn.runAsync('DELETE FROM bookmarks WHERE id=?',id);}
