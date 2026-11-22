@@ -53,4 +53,5 @@ Android Studio and Android SDK are required for native builds. The default PDF a
 
 - Public representative RSS probes: BOK, BIS, Fed, ECB Working Papers, ECB Research Bulletin; all responded with nonempty entries on Nov 22, 2026.
 - TypeScript strict compilation and Expo Android JS export are available.
-- Device runtime validation requires the Android emulator or a connected Android phone.
+- **Verified Android runtime:** installed the ~90 MB debug APK on the `freesia_test` Android emulator (`emulator-5556`); Home displayed 334 fetched items, keyword feed displayed 66 matching items, and Menu rendered correctly. QA screenshots are in the project folder.
+- `econbrief-debug.apk` is a **development-client build** requiring a reachable Metro server (not a standalone release). For Windows native CMake builds, the path under `.agent` exceeded Windows path limits; `build-short.ps1` builds from a short temporary copy at `C:\eb` while preserving the requested project folder.

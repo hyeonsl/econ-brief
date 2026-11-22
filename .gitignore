@@ -42,3 +42,10 @@ example
 /ios
 /android
 econbrief-debug.apk 
+emulator-qa*.png
+feed-qa.png
+menu-qa.png
+feed-settings-qa.png
+qa-*.ps1
+verify-build.ps1
+verify-types.ps1

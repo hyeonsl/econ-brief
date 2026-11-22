@@ -11,7 +11,7 @@ export const AGENCIES:Agency[] = [
   {id:'research',name:'BOK 경제연구',url:'https://www.bok.or.kr/imer/bbs/P0002455/news.rss?menuNo=500788'}
  ]},
  {id:'bis',name:'국제결제은행',short:'BIS',channels:[
-  {id:'research',name:'Research Papers',url:'https://www.bis.org/doclist/bis_fsi_publs.rss'}
+  {id:'research',name:'BIS·FSI Publications',url:'https://www.bis.org/doclist/bis_fsi_publs.rss'}
  ]},
  {id:'fed',name:'미국 연준',short:'Fed',channels:[
   {id:'feds',name:'FEDS',url:'https://www.federalreserve.gov/feeds/feds.xml'},
@@ -27,7 +27,18 @@ export const AGENCIES:Agency[] = [
 const parser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',removeNSPrefix:true,textNodeName:'#text',trimValues:true});
 const arr=(v:any):any[]=>v==null?[]:Array.isArray(v)?v:[v];
 const val=(v:any):string=>typeof v==='string'?v:typeof v==='number'?String(v):v&&typeof v==='object'?String(v['#text']||''): '';
-const safe=(v:string)=>v.replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
+const decodeEntities=(v:string)=>v
+ .replace(/&#(x[0-9a-fA-F]+|\d+);/g,(_match,num:string)=>{
+  const cp=num.toLowerCase().startsWith('x')?parseInt(num.slice(1),16):parseInt(num,10);
+  return Number.isInteger(cp)&&cp>=32&&cp<=0x10ffff?String.fromCodePoint(cp):' ';
+ })
+ .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi,(_match,entity:string)=>
+  ({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '} as Record<string,string>)[entity.toLowerCase()]||_match);
+const safe=(v:string)=>{
+ let text=v;
+ for(let i=0;i<3;i++)text=decodeEntities(text);
+ return text.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+};
 const link=(item:any):string=>{
  const x=item.link;
  if(typeof x==='string')return x;

@@ -86,7 +86,7 @@ export default function EconBrief(){
   <View style={st.articleMeta}><Text style={st.brand}>{org(a.agency)?.short||a.agency}</Text><Text style={st.dot}>·</Text><Text style={st.metaText}>{org(a.agency)?.channels.find(c=>c.id===a.channel)?.name||a.channel}</Text></View>
   <Text style={st.articleTitle} numberOfLines={3}>{a.title}</Text>
   {a.description?<Text numberOfLines={2} style={st.articleDesc}>{a.description}</Text>:null}
-  <View style={st.articleFoot}><Text style={st.metaText}>{dateText(a.date)}</Text><Pressable hitSlop={14} onPress={()=>toggleSaved(a.id)}><Text style={[st.saveIcon,saved.includes(a.id)&&{color:C.blue}]}>{saved.includes(a.id)?'▣':'▢'}  저장</Text></Pressable></View>
+  <View style={st.articleFoot}><Text style={st.metaText}>{dateText(a.date)}</Text><Pressable hitSlop={14} onPress={(event)=>{event.stopPropagation();toggleSaved(a.id);}}><Text style={[st.saveIcon,saved.includes(a.id)&&{color:C.blue}]}>{saved.includes(a.id)?'▣':'▢'}  저장</Text></Pressable></View>
  </Pressable>;
  const screenHeader=(title:string)=> <View style={st.head}><Pressable onPress={()=>{setPage('main');setDetail(null);}}><Text style={st.back}>‹</Text></Pressable><Text style={st.headTitle}>{title}</Text><View style={{width:32}}/></View>;
  const footer=<View style={st.bottom}>
