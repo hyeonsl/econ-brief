@@ -42,7 +42,6 @@ export default function EconBrief(){
  const [apiKey,setApiKey]=useState('');
  const [aiBusy,setAiBusy]=useState(false);
  const [summary,setSummary]=useState('');
- const [headerHeight,setHeaderHeight]=useState(0);
  const [headerCollapsed,setHeaderCollapsed]=useState(false);
  const headerMotion=useRef(new Animated.Value(1)).current;
  const previousScrollY=useRef(0);
@@ -82,9 +81,9 @@ export default function EconBrief(){
  }),[tab,prefs.agencies,prefs.homeOrder,homeAgency,feedTab]);
  const collapsibleHeader=(node:React.ReactNode)=><Animated.View style={{
   overflow:'hidden',
-  height:headerHeight?Animated.multiply(headerMotion,headerHeight):undefined,
+  height:Animated.multiply(headerMotion,72),
   opacity:headerMotion
- }}><View onLayout={e=>{const h=Math.ceil(e.nativeEvent.layout.height);if(h>0&&Math.abs(h-headerHeight)>1)setHeaderHeight(h);}}>{node}</View></Animated.View>;
+ }}><View style={{height:72}}>{node}</View></Animated.View>;
 
  const updatePrefs=useCallback((patch:Partial<Prefs>)=>{
   setPrefs(prev=>{const next={...prev,...patch};savePrefs(next).catch(e=>console.warn('Preferences save',e));return next;});
@@ -137,7 +136,7 @@ export default function EconBrief(){
   });
   return()=>sub.remove();
  },[detail,page,tab,backStack]);
- const switchTab=(next:Tab)=>{setTab(next);setPage('main');setBackStack([]);setDetail(null);setHomeType('all');setHeaderHeight(0);expandHeader();};
+ const switchTab=(next:Tab)=>{setTab(next);setPage('main');setBackStack([]);setDetail(null);setHomeType('all');expandHeader();};
  const toggleSaved=useCallback(async(id:string)=>{
   const next=!saved.includes(id);
   try{await setBookmark(id,next);setSaved(prev=>next?[...new Set([...prev,id])]:prev.filter(x=>x!==id));}
@@ -225,23 +224,23 @@ export default function EconBrief(){
     <Text style={{fontSize:29,color:p.text,fontWeight:'800',letterSpacing:-1}}>Econ<Text style={{color:p.accent}}>Brief</Text></Text>
     <IconButton name="search" label="자료 검색" p={p} onPress={()=>navigate('search')} size={25}/>
    </View>
-   <UnderlineTabs p={p} selected={homeAgency} onSelect={id=>{setHomeAgency(id);setHomeType('all');expandHeader();}}
+  </>)}
+  <UnderlineTabs p={p} selected={homeAgency} onSelect={id=>{setHomeAgency(id);setHomeType('all');expandHeader();}}
     items={[{id:'today',label:'Today'},...prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=>({id,label:findAgency(id)?.short||id}))]}
     plus={()=>setSheet(true)}/>
    {homeAgency!=='today'?<RoundedFilterTabs p={p} selected={homeType} onSelect={setHomeType} items={[
     {id:'all',label:'전체'},
     ...(findAgency(homeAgency)?.channels||[]).filter(c=>(prefs.channels[homeAgency]||[]).includes(c.id)).map(c=>({id:c.id,label:c.name}))
    ]}/>:null}
-  </>)}
   {warning}
   {renderList(homeItems,homeAgency==='today')}
  </>;
  const feedScreen=<>
   {collapsibleHeader(<>
    <TopBar title="내 피드" p={p} action={<IconButton name="settings" label="피드 맞춤 설정" p={p} size={25} onPress={()=>navigate('feedSettings')}/>}/>
+  </>)}
    <UnderlineTabs p={p} selected={feedTab} onSelect={id=>{setFeedTab(id as FeedTab);expandHeader();}} items={feedTabItems.map(({id,label})=>({id,label}))}/>
    {feedTab==='feed'?<RoundedFilterTabs p={p} selected={feedKeyword} onSelect={setFeedKeyword} items={[{id:'all',label:'모든 키워드'},...prefs.keywords.map(k=>({id:k,label:k}))]}/>:null}
-  </>)}
   {warning}
   {renderList(feedItems)}
  </>;
@@ -324,7 +323,7 @@ export default function EconBrief(){
  return <SafeAreaView edges={['top','bottom']} style={{flex:1,backgroundColor:p.background}}>
   <StatusBar barStyle={p.dark?'light-content':'dark-content'}/>
   <View style={{flex:1}}>{content()}</View>
-  {showBottom?<View style={{height:66,borderTopWidth:1,borderTopColor:p.border,flexDirection:'row',backgroundColor:p.background}}>
+  {showBottom?<View style={{height:66,flexDirection:'row',backgroundColor:p.background}}>
    {tabItems.map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityState={{selected:tab===item.id}}
     onPress={()=>switchTab(item.id)} style={{flex:1,justifyContent:'center',alignItems:'center',gap:4}}>
     <Feather name={item.icon} color={tab===item.id?p.accent:p.text} size={24}/>

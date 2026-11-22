@@ -36,3 +36,10 @@
 - **1차 개선(데이터 정확성):** BIS RDF 비정형 제목·초록과 특수문자 처리.
 - **2차 개선(정보 가독성):** 본문 초록 확대, 중복 UI 제거, 둥근 자료 필터 및 8가지 컬러 팔레트.
 - **3차 개선(조작성):** 스크롤 반응형 헤더, 좌우 스와이프 탭, 기사 선택 충돌 수정 및 Android QA.
+
+## 추가 수정 — 제목 영역만 접기·구분선 제거 (2026-11-22)
+
+- 스크롤 시 **홈 EconBrief/검색**, **피드 내 피드/설정** 제목 높이 72만 접도록 분리함. 상단 기관 탭과 자료 유형 버튼, 피드/구독/저장 탭·관심 키워드 버튼은 항상 노출.
+- 기관·피드 탭 아래 수평 구분선(`UnderlineTabs`), 자료 유형 및 관심 키워드 선택바 아래 구분선(`RoundedFilterTabs`), 하단 홈·피드·메뉴 내비게이션 위 구분선 제거. 활성 탭 밑줄, 둥근 필터 버튼의 선택 표시 및 자료 카드 간 구분선은 유지.
+- 화면 전환 시 제목만 투명해지고 빈 높이가 남던 문제는 제목 높이를 고정값 72로 설정하여 해결.
+- Android 검증: `qa-tabs-home-before.png`, `qa-tabs-home-collapsed.png`, `qa-tabs-home-expanded.png`, `qa-pinned-feed-fixed.png`, `qa-pinned-feed-expanded.png`; 원격 PC에만 저장. TypeScript 검사, 단위 테스트 4건, Android JS export 통과.
