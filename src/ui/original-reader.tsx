@@ -25,9 +25,10 @@ function encodeBase64(bytes:Uint8Array):string{
  }
  return result.join('');
 }
-type ReaderMode='offline'|'web';
-export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb}:{
- article:Article;original:OfflineOriginal|null;p:Palette;locale:Locale;mode?:ReaderMode;onBack:()=>void;onOpenWeb:()=>void;
+type ReaderMode='offline'|'web'|'loading';
+export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb,onOpenAbstract,onBookmark,bookmarked}:{
+ article:Article;original:OfflineOriginal|null;p:Palette;locale:Locale;mode?:ReaderMode;
+ onBack:()=>void;onOpenWeb:()=>void;onOpenAbstract:()=>void;onBookmark:()=>void;bookmarked:boolean;
 }){
  const english=locale==='en';
  const pdfRef=useRef<{injectJavaScript:(script:string)=>void}|null>(null);
@@ -64,9 +65,19 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
  const webAllowed=(url:string)=>url==='about:blank'||url.startsWith('https://');
  return <View style={{flex:1,backgroundColor:p.background}}>
   <TopBar title={english?'Original document':'원문 읽기'} p={p} onBack={onBack} locale={locale}
-   action={<Pressable accessibilityRole="button" accessibilityLabel={english?'Open official website':'공식 웹사이트 열기'} onPress={onOpenWeb}
-    style={{width:46,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="globe" size={21} color={p.text}/></Pressable>}/>
-  {mode==='web'?<View style={{flex:1}}>
+   action={<View style={{flexDirection:'row',alignItems:'center'}}>
+    <Pressable accessibilityRole="button" accessibilityLabel={english?'Read abstract and AI summary':'초록 및 AI 요약 보기'} onPress={onOpenAbstract}
+     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="file-text" size={19} color={p.text}/></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={english?(bookmarked?'Remove bookmark':'Bookmark and save original'):(bookmarked?'북마크 해제':'북마크 및 원문 저장')} onPress={onBookmark}
+     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="bookmark" size={20} color={bookmarked?p.accent:p.text}/></Pressable>
+    {mode!=='web'?<Pressable accessibilityRole="button" accessibilityLabel={english?'Open official website':'공식 웹사이트 열기'} onPress={onOpenWeb}
+     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="globe" size={20} color={p.text}/></Pressable>:null}
+   </View>}/>
+  {mode==='loading'?<View style={{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:22,gap:15}}>
+   <ActivityIndicator size="large" color={p.accent}/>
+   <Text style={{color:p.text,fontWeight:'700',fontSize:15,textAlign:'center'}}>{english?'Checking the original publication…':'공식 원문을 확인하는 중…'}</Text>
+   <Text style={{color:p.muted,fontSize:12,textAlign:'center',lineHeight:20}}>{english?'PDFs open in the built-in reader; other publications open on the official webpage.':'PDF는 앱 내 문서 뷰어로, 그 외 자료는 공식 웹페이지로 엽니다.'}</Text>
+  </View>:mode==='web'?<View style={{flex:1}}>
    <Text style={{fontSize:12,color:p.muted,paddingHorizontal:16,paddingVertical:8}}>
     {english?'Online official website · Not stored offline':'온라인 공식 웹사이트 · 오프라인 저장본 아님'}
    </Text>

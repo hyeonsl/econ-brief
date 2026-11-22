@@ -12,9 +12,8 @@ import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,U
 import {ArticleRow,dateCaption} from '../ui/article-row';
 import {CustomizeSections} from '../ui/customize';
 import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSettings} from '../ui/settings';
-import {getOfflineOriginal,saveOfflineOriginal,type OfflineOriginal} from '../lib/offline-originals';
+import {getOfflineOriginal,saveOfflineOriginal,findPublicationPdf,type OfflineOriginal} from '../lib/offline-originals';
 import {OriginalReader} from '../ui/original-reader';
-import {looksLikePdfUrl} from '../lib/document-links';
 
 type Tab='home'|'feed'|'menu';
 type Page='main'|'search'|'feedSettings'|'sourcesHome'|'sourcesFeed'|'keywords'|'ai'|'preferences'|'about';
@@ -47,7 +46,8 @@ export default function EconBrief(){
  const [sheet,setSheet]=useState(false);
  const [search,setSearch]=useState('');
  const [detail,setDetail]=useState<Article|null>(null);
- const [reader,setReader]=useState<{article:Article;original:OfflineOriginal|null;mode:'offline'|'web'}|null>(null);
+ const [reader,setReader]=useState<{article:Article;original:OfflineOriginal|null;mode:'offline'|'web'|'loading'}|null>(null);
+ const readerRequest=useRef(0);
  const [offlineCopies,setOfflineCopies]=useState<Record<string,OfflineOriginal>>({});
  const [downloadBusy,setDownloadBusy]=useState<Record<string,boolean>>({});
  const [apiKey,setApiKey]=useState('');
@@ -136,7 +136,7 @@ export default function EconBrief(){
  useEffect(()=>{if(!ready)return;let active=true;setApiKey('');getKey(prefs.aiProvider).then(key=>{if(active)setApiKey(key);}).catch(()=>{});return()=>{active=false;};},[prefs.aiProvider,ready]);
  const navigate=(next:Page)=>{setBackStack(s=>[...s,page]);setPage(next);};
  const goBack=()=>{
-  if(reader){setReader(null);return;}
+  if(reader){readerRequest.current+=1;setReader(null);return;}
   if(detail){setDetail(null);return;}
   if(page!=='main'){setPage(backStack[backStack.length-1]||'main');setBackStack(s=>s.slice(0,-1));return;}
   if(tab!=='home'){setTab('home');return;}
@@ -149,7 +149,7 @@ export default function EconBrief(){
   });
   return()=>sub.remove();
  },[reader,detail,page,tab,backStack]);
- const switchTab=(next:Tab)=>{setTab(next);setPage('main');setBackStack([]);setDetail(null);setReader(null);expandHeader();};
+ const switchTab=(next:Tab)=>{readerRequest.current+=1;setTab(next);setPage('main');setBackStack([]);setDetail(null);setReader(null);expandHeader();};
  const [downloadProgress,setDownloadProgress]=useState<Record<string,string>>({});
  const ensureOriginal=async(a:Article):Promise<OfflineOriginal>=>{
   setDownloadBusy(current=>({...current,[a.id]:true}));
@@ -191,14 +191,41 @@ export default function EconBrief(){
   getOfflineOriginal(a.id).then(o=>{if(o)setOfflineCopies(current=>({...current,[a.id]:o}));}).catch(()=>{});
   try{setSummary((await readSummary(a.id,prefs.aiProvider,prefs.aiModel.trim()||AI_DEFAULT_MODELS[prefs.aiProvider]))||'');}catch{}
  };
- const openOriginal=async(a:Article)=>{
+ const openPublication=async(a:Article)=>{
+  const token=++readerRequest.current;
+  setReader({article:a,original:null,mode:'loading'});
+  setDetail(null);
+  let cached:OfflineOriginal|null=null;
   try{
-   const original=await getOfflineOriginal(a.id);
-   if(original){setOfflineCopies(current=>({...current,[a.id]:original}));setReader({article:a,original,mode:'offline'});}
-   else if(looksLikePdfUrl(a.url))await downloadAndOpen(a);
-   else setReader({article:a,original:null,mode:'web'});
-  }catch(e){Alert.alert(tr('originalError'),String(e));}
+   cached=await getOfflineOriginal(a.id);
+   if(token!==readerRequest.current)return;
+   if(cached?.kind==='pdf'){
+    setOfflineCopies(current=>({...current,[a.id]:cached!}));
+    setReader({article:a,original:cached,mode:'offline'});
+    return;
+   }
+   const pdfUrl=await findPublicationPdf(a);
+   if(token!==readerRequest.current)return;
+   if(pdfUrl){
+    try{
+     const original=await ensureOriginal({...a,pdfUrl});
+     if(token!==readerRequest.current)return;
+     if(original.kind==='pdf'){
+      setReader({article:a,original,mode:'offline'});
+      return;
+     }
+    }catch(e){
+     console.warn('Inline PDF unavailable; opening official page',String(e));
+    }
+   }
+   setReader({article:a,original:cached,mode:'web'});
+  }catch(e){
+   if(token!==readerRequest.current)return;
+   // A previously downloaded page remains readable when the device is offline.
+   setReader({article:a,original:cached,mode:cached?.kind==='page'?'offline':'web'});
+  }
  };
+ const openOriginal=(a:Article)=>void openPublication(a);
  const moreOptions=(a:Article)=>{
   Alert.alert(a.title,tr('itemMenu'),[
    {text:saved.includes(a.id)?tr('cancelSave'):tr('bookmark'),onPress:()=>{void toggleSaved(a.id);}},
@@ -244,7 +271,7 @@ export default function EconBrief(){
    </View>}
    renderItem={({item,index})=><ArticleRow article={item} p={p} featured={highlightTop&&index<2} bookmarked={saved.includes(item.id)}
      showExcerpt={prefs.showExcerpts} textSize={prefs.textSize} locale={lang}
-     onOpen={()=>void openDetail(item)} onBookmark={()=>void toggleSaved(item.id)} onMore={()=>moreOptions(item)}/>}
+     onOpen={()=>void openPublication(item)} onBookmark={()=>void toggleSaved(item.id)} onMore={()=>moreOptions(item)}/>}
   />
   {overlay||null}
   </View>
@@ -332,7 +359,7 @@ export default function EconBrief(){
    <Text style={{fontWeight:'800',color:p.text,letterSpacing:-0.5,fontSize:articleFontSize(prefs.textSize)+7,lineHeight:(articleFontSize(prefs.textSize)+7)*1.4,marginTop:13}}>{detail.title}</Text>
    <Text style={{color:p.muted,fontSize:12,marginTop:16,marginBottom:22}}>{dateCaption(detail.date,lang)}{detail.author?' · '+detail.author:''}</Text>
    <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:30}}>
-    <Pressable onPress={()=>openOriginal(detail)} style={{paddingHorizontal:18,backgroundColor:p.accent,borderRadius:25,paddingVertical:13,flexDirection:'row',gap:8}}><Feather name="external-link" color="#FFF" size={17}/><Text style={{color:'#FFF',fontWeight:'800'}}>{tr('officialOpen')}</Text></Pressable>
+    <Pressable onPress={()=>openOriginal(detail)} style={{paddingHorizontal:18,backgroundColor:p.accent,borderRadius:25,paddingVertical:13,flexDirection:'row',gap:8}}><Feather name="external-link" color={p.onAccent} size={17}/><Text style={{color:p.onAccent,fontWeight:'800'}}>{tr('officialOpen')}</Text></Pressable>
     <Pressable onPress={()=>toggleSaved(detail.id)} accessibilityLabel={tr('save')} style={{padding:11,borderWidth:1,borderColor:p.border,borderRadius:25}}><Feather name="bookmark" color={saved.includes(detail.id)?p.accent:p.text} size={20}/></Pressable>
    </View>
    <Divider p={p}/>
@@ -350,14 +377,16 @@ export default function EconBrief(){
     <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Feather name="cpu" size={22} color={p.accent}/><Text style={{fontSize:19,fontWeight:'800',color:p.text}}>{tr('aiHelper')}</Text></View>
     <Text style={{fontSize:12,lineHeight:20,color:p.muted,marginVertical:12}}>{tr('aiExcerptNotice')}</Text>
     {summary?<Text style={{fontSize:15,lineHeight:24,color:p.text,marginVertical:16}}>{summary}</Text>:null}
-    <Pressable onPress={summaryAction} disabled={aiBusy} style={{paddingVertical:14,borderRadius:9,backgroundColor:p.accent,alignItems:'center',opacity:aiBusy?0.6:1}}><Text style={{fontWeight:'800',color:'#FFF'}}>{tr(aiBusy?'aiGenerating':summary?'aiAgain':'aiGenerate')}</Text></Pressable>
+    <Pressable onPress={summaryAction} disabled={aiBusy} style={{paddingVertical:14,borderRadius:9,backgroundColor:p.accent,alignItems:'center',opacity:aiBusy?0.6:1}}><Text style={{fontWeight:'800',color:p.onAccent}}>{tr(aiBusy?'aiGenerating':summary?'aiAgain':'aiGenerate')}</Text></Pressable>
    </View>
   </ScrollView>
  </View>:null;
 
  const content=()=>{
   if(reader)return <OriginalReader article={reader.article} original={reader.original} mode={reader.mode} p={p} locale={lang}
-    onBack={()=>setReader(null)} onOpenWeb={()=>setReader(current=>current?{...current,mode:'web'}:null)}/>;
+    bookmarked={saved.includes(reader.article.id)} onBookmark={()=>void toggleSaved(reader.article.id)}
+    onOpenAbstract={()=>{readerRequest.current+=1;setReader(null);void openDetail(reader.article);}}
+    onBack={()=>{readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}/>;
   if(detail)return detailScreen;
   if(page==='main')return tab==='home'?homeScreen:tab==='feed'?feedScreen:menuScreen;
   if(page==='feedSettings')return <FeedSettings prefs={prefs} p={p} onBack={goBack} onOpen={navigate}/>;

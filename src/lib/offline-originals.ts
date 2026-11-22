@@ -107,6 +107,15 @@ async function doSaveOriginal(article:Article,onProgress?:(loaded:number,total:n
  }
  throw pdfError instanceof Error?pdfError:new Error('Official PDF or readable webpage could not be saved.');
 }
+export async function findPublicationPdf(article:Article):Promise<string|undefined>{
+ const page=safeDocumentUrl(article.url);
+ if(!page)throw new Error('Official source URL is not a secure HTTPS address.');
+ const specified=article.pdfUrl&&safeDocumentUrl(article.pdfUrl,page);
+ if(specified)return specified;
+ if(looksLikePdfUrl(page))return page;
+ const response=await pageResponse(page);
+ return response.pdfUrl;
+}
 export function saveOfflineOriginal(article:Article,onProgress?:(loaded:number,total:number)=>void):Promise<OfflineOriginal>{
  const running=pending.get(article.id);
  if(running)return running;

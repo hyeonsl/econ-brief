@@ -13,7 +13,7 @@ const pad={paddingHorizontal:20,paddingBottom:52};
 const field=(p:Palette)=>({borderRadius:9,borderColor:p.border,borderWidth:1,backgroundColor:p.input,color:p.text,paddingHorizontal:15,minHeight:48,fontSize:15} as const);
 function Check({checked,p}: {checked:boolean;p:Palette}){
  return <View style={{width:21,height:21,borderRadius:3,borderColor:checked?p.accent:p.muted,borderWidth:1.6,alignItems:'center',justifyContent:'center',backgroundColor:checked?p.accent:'transparent'}}>
- {checked?<Feather name="check" color="#FFF" size={15}/>:null}
+ {checked?<Feather name="check" color={p.onAccent} size={15}/>:null}
  </View>;
 }
 export function SourceSettings({prefs,p,onUpdate,onBack,feed}: {prefs:Prefs;p:Palette;onUpdate:(next:Partial<Prefs>)=>void;onBack:()=>void;feed:boolean}){
@@ -77,7 +77,7 @@ export function KeywordSettings({prefs,p,onBack,onUpdate}:{prefs:Prefs;p:Palette
  <Text style={{color:p.muted,fontSize:13,marginTop:17,marginBottom:10}}>{t(lang,'keywordAdd')}</Text>
  <View style={{flexDirection:'row',gap:9}}>
  <TextInput style={[field(p),{flex:1}]} placeholder={t(lang,'keywordPlaceholder')} placeholderTextColor={p.muted} autoCorrect={false} value={input} onChangeText={setInput} onSubmitEditing={add} returnKeyType="done"/>
- <Pressable onPress={add} accessibilityLabel={t(lang,'keywordAdd')} style={{width:52,height:48,alignItems:'center',justifyContent:'center',backgroundColor:p.accent,borderRadius:9}}><Feather name="plus" color="#FFF" size={23}/></Pressable>
+ <Pressable onPress={add} accessibilityLabel={t(lang,'keywordAdd')} style={{width:52,height:48,alignItems:'center',justifyContent:'center',backgroundColor:p.accent,borderRadius:9}}><Feather name="plus" color={p.onAccent} size={23}/></Pressable>
  </View>
  <Text style={{color:p.muted,fontSize:12,marginTop:18,lineHeight:19}}>{t(lang,'keywordMore')}</Text>
  </ScrollView>
@@ -114,7 +114,7 @@ export function PreferenceSettings({prefs,p,onBack,onUpdate}: {prefs:Prefs;p:Pal
   return <Pressable key={colorTheme.id} accessibilityRole="button" accessibilityLabel={t(lang,'theme',{name:label})} accessibilityState={{selected:active}} onPress={()=>onUpdate({accentTone:colorTheme.id})}
    style={{width:'22%',minWidth:70,alignItems:'center',paddingVertical:8,borderWidth:1,borderColor:active?color:p.border,borderRadius:12,backgroundColor:active?p.accentFaint:p.background}}>
    <View style={{width:30,height:30,borderRadius:16,backgroundColor:color,justifyContent:'center',alignItems:'center'}}>
-   {active?<Feather name="check" size={18} color="#FFFFFF"/>:null}</View>
+   {active?<Feather name="check" size={18} color={p.onAccent}/>:null}</View>
    <Text style={{fontSize:11,marginTop:6,color:active?color:p.text,fontWeight:active?'800':'500'}}>{label}</Text>
   </Pressable>;
  })}
@@ -155,7 +155,7 @@ export function AISettings({prefs,p,onBack,onUpdate,apiKey,onApiKey,saveSecret}:
  <TextInput secureTextEntry={!visible} style={[field(p),{flex:1}]} value={apiKey} onChangeText={onApiKey} placeholder={prefs.aiProvider==='openai'?'sk-...':prefs.aiProvider==='anthropic'?'sk-ant-...':'Gemini API key'} placeholderTextColor={p.muted} autoCapitalize="none" autoCorrect={false}/>
  <Pressable onPress={()=>setVisible(!visible)} style={{padding:10}}><Feather name={visible?'eye-off':'eye'} color={p.muted} size={21}/></Pressable>
  </View>
- <Pressable onPress={saveSecret} style={{marginTop:12,borderRadius:9,backgroundColor:p.accent,alignItems:'center',paddingVertical:14}}><Text style={{fontSize:15,fontWeight:'800',color:'#FFF'}}>{t(lang,'apiKeySave')}</Text></Pressable>
+ <Pressable onPress={saveSecret} style={{marginTop:12,borderRadius:9,backgroundColor:p.accent,alignItems:'center',paddingVertical:14}}><Text style={{fontSize:15,fontWeight:'800',color:p.onAccent}}>{t(lang,'apiKeySave')}</Text></Pressable>
  <Text style={{color:p.muted,fontSize:12,marginTop:11,lineHeight:18}}>{t(lang,'apiSecurity')}</Text>
  <Divider p={p}/>
  <KeyValueLabel title={t(lang,'model')} description={t(lang,'aiProviderModel')} p={p}/>
