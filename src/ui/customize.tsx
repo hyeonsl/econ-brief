@@ -1,5 +1,6 @@
 import React,{useMemo,useRef,useState} from 'react';
-import {Animated,Modal,PanResponder,Pressable,ScrollView,Text,View} from 'react-native';
+import {Animated,Modal,PanResponder,Pressable,ScrollView,View} from 'react-native';
+import {Text} from './scaled-text';
 import {Feather} from '@expo/vector-icons';
 import {AGENCIES,Agency} from '../lib/sources';
 import {agencyLabel,t,type Locale} from '../lib/i18n';
@@ -50,7 +51,7 @@ export function CustomizeSections({visible,p,selected,onChange,onClose,locale}:{
  <ScrollView contentContainerStyle={{paddingHorizontal:20,paddingBottom:32}} keyboardShouldPersistTaps="handled">
  <Text style={{color:p.text,fontSize:20,fontWeight:'800',marginTop:8,marginBottom:15}}>{t(locale,'yourSections')}</Text>
  <View style={{height:59,flexDirection:'row',alignItems:'center',opacity:0.5}}>
- <Feather name="grid" size={19} color={p.muted} style={{width:42}}/><Text style={{color:p.text,flex:1,fontSize:17,fontWeight:'700'}}>Today</Text><Feather name="lock" size={21} color={p.muted}/>
+ <Feather name="grid" size={19} color={p.muted} style={{width:42}}/><Text style={{color:p.text,flex:1,fontSize:17,fontWeight:'700'}}>{t(locale,'today')}</Text><Feather name="lock" size={21} color={p.muted}/>
  </View>
  {existing.map((a,index)=><DraggableAgencyRow key={a.id} agency={a} index={index} total={existing.length} p={p} locale={locale} onMove={(from,to)=>{const next=[...selected];next.splice(to,0,next.splice(from,1)[0]);onChange(next);}} onRemove={()=>onChange(selected.filter(id=>id!==a.id))}/>)}
  <Divider p={p}/>

@@ -1,6 +1,6 @@
 export type Locale='ko'|'en';
 const messages={
- home:['홈','Home'], feed:['피드','Feed'], menu:['메뉴','Menu'], today:['Today','Today'], following:['구독','Following'], saved:['저장','Saved'],
+ home:['홈','Home'], feed:['피드','Feed'], menu:['메뉴','Menu'], today:['Recent','Recent'], following:['구독','Following'], saved:['저장','Saved'],
  all:['전체','All'], allKeywords:['모든 키워드','All keywords'], search:['자료 검색','Search research'], searchPlaceholder:['제목·초록·기관 검색','Search title, abstract or institution'],
  searchHint:['저장된 자료에서 검색합니다.','Search locally cached publications.'], searchCount:['{count}개 결과','{count} results'],
  refresh:['새로고침','Refresh'], loading:['최신 자료를 확인하는 중입니다','Checking for new publications'],
@@ -48,7 +48,7 @@ const messages={
  myFeed:['내 피드','My Feed'], feedSettings:['피드 맞춤 설정','Customize Feed'], feedSources:['피드 기관 설정','Feed sources'], homeSources:['홈 기관 설정','Home sources'],
  sourcesTypes:['기관 및 자료 유형','Institutions and publication types'],
  feedSourcesHelp:['피드에 포함할 기관과 각 기관의 자료 유형을 선택하세요. 홈과 독립적으로 설정됩니다.','Choose institutions and publication types for the feed, independently from Home.'],
- homeSourcesHelp:['홈의 Today 및 기관 탭에 표시할 기관·자료 유형을 설정합니다. 기관의 순서는 홈의 + 버튼에서 변경할 수 있습니다.','Choose which institutions and publication types appear on Home. Use + on Home to reorder institution tabs.'],
+ homeSourcesHelp:['홈의 Recent 및 기관 탭에 표시할 기관·자료 유형을 설정합니다. 기관의 순서는 홈의 + 버튼에서 변경할 수 있습니다.','Choose which institutions and publication types appear on Home. Use + on Home to reorder institution tabs.'],
  newItemsHelp:['변경한 채널의 신규 게시물은 새로고침할 때 수집됩니다.','Changes to selected feeds apply on the next refresh.'],
  personalFeed:['내 관심 피드','Your personalized feed'], personalFeedHelp:['기관과 자료 유형, 키워드, AI 설정을 개별적으로 관리합니다.','Configure institutions, publication types, keywords and AI options.'],
  feedSourcesAction:['구독 기관 및 자료 종류','Subscribed sources and publication types'], feedSourcesCount:['{count}개 기관 · 자료 유형 선택','{count} institutions · Choose publication types'],
@@ -68,8 +68,8 @@ const messages={
  readingModeHelp:['자료 제목을 눌렀을 때 처음 표시할 화면을 선택합니다. 언제든지 초록과 원문 간 전환할 수 있습니다.','Choose what opens when you tap a publication. You can switch between the abstract and original at any time.'],
  readingAbstract:['초록 먼저 보기','Abstract first'], readingOriginal:['원문 먼저 보기','Original first'],
  appearance:['화면 테마','Appearance'], colorTheme:['전체 컬러 테마','Color theme'], colorHelp:['배경, 탭, 버튼 색상을 함께 변경합니다.','Change the app background, tabs and buttons together.'],
- showAbstract:['헤드라인 아래 초록 표시','Show abstracts under headlines'], titleSize:['자료 제목 글자 크기','Headline text size'],
- titleSizeHelp:['목록과 상세 화면의 글자 크기를 변경합니다.','Adjust headline sizes in lists and detail screens.'],
+ showAbstract:['헤드라인 아래 초록 표시','Show abstracts under headlines'], titleSize:['앱 전체 글자 크기','App text size'],
+ titleSizeHelp:['메뉴, 설정, 자료 제목, 초록, AI 해설의 글자 크기를 함께 변경합니다.','Adjust text sizes across menus, settings, publications, abstracts and AI summaries.'],
  normal:['기본','Normal'], large:['크게','Large'], extra:['매우 크게','Extra large'],
  offline:['오프라인 읽기','Offline reading'], offlineHelp:['제목·초록·북마크·AI 요약과 다운로드한 PDF/웹페이지 텍스트는 오프라인으로 볼 수 있습니다. 공식 웹페이지 실시간 열람은 인터넷이 필요합니다.','Cached titles, abstracts, bookmarks, AI summaries and downloaded PDFs/page text work offline. Live official webpages require internet.'],
  language:['언어','Language'], languageHelp:['앱 메뉴와 설정에 적용합니다. 원문 제목·초록은 원래 언어로 유지됩니다.','Applies to app menus and settings. Publication titles and abstracts stay in their original language.'],

@@ -1,6 +1,7 @@
 import React from 'react';
-import {Image,Pressable,Text,View} from 'react-native';
-import {Feather} from '@expo/vector-icons';
+import {Image,Pressable,View} from 'react-native';
+import {Text} from './scaled-text';
+import {Feather,Ionicons} from '@expo/vector-icons';
 import {AGENCIES,Article,formatAbstractForReading} from '../lib/sources';
 import {channelLabel,t,type Locale} from '../lib/i18n';
 import type {Palette,TextSize} from './palette';
@@ -23,7 +24,7 @@ export function ArticleRow({article,p,featured=false,bookmarked,showExcerpt,text
  const agency=AGENCIES.find(a=>a.id===article.agency);
  const channel=channelLabel(agency?.channels.find(c=>c.id===article.channel),locale)||article.channel;
  const img=article.imageUrl;
- const titleSize=articleFontSize(textSize)+(featured?3:0);
+ const titleSize=articleFontSize('normal')+(featured?3:0);
  return <Pressable accessibilityRole="button" onPress={onOpen} style={{paddingTop:featured?23:19,paddingBottom:20,borderBottomWidth:1,borderBottomColor:p.border}}>
  <View style={{flexDirection:'row',gap:14,alignItems:'flex-start'}}>
  <View style={{flex:1}}>
@@ -36,7 +37,7 @@ export function ArticleRow({article,p,featured=false,bookmarked,showExcerpt,text
  <Text numberOfLines={1} style={{fontSize:12,color:p.muted,flex:1}}>
  <Text style={{color:p.accent,fontWeight:'700'}}>{agency?.short||article.agency}</Text>{'  ·  '+channel+'  ·  '+dateCaption(article.date,locale)}
  </Text>
- <Pressable onPress={e=>{e.stopPropagation();onBookmark();}} hitSlop={8} accessibilityRole="button" accessibilityLabel={t(locale,bookmarked?'cancelSave':'bookmark')} style={{paddingHorizontal:6,paddingVertical:5}}><Feather name="bookmark" color={bookmarked?p.accent:p.muted} size={18}/></Pressable>
+ <Pressable onPress={e=>{e.stopPropagation();onBookmark();}} hitSlop={8} accessibilityRole="button" accessibilityLabel={t(locale,bookmarked?'cancelSave':'bookmark')} style={{paddingHorizontal:6,paddingVertical:5}}><Ionicons name={bookmarked?'bookmark':'bookmark-outline'} color={bookmarked?p.accent:p.muted} size={18}/></Pressable>
  <Pressable onPress={e=>{e.stopPropagation();onMore();}} hitSlop={8} accessibilityRole="button" accessibilityLabel={t(locale,'itemMenu')} style={{paddingHorizontal:7,paddingVertical:5}}><Feather name="more-horizontal" color={p.muted} size={20}/></Pressable>
  </View>
  </Pressable>;

@@ -1,5 +1,6 @@
 import React,{useState} from 'react';
-import {Pressable,ScrollView,Switch,Text,TextInput,View} from 'react-native';
+import {Pressable,ScrollView,Switch,View} from 'react-native';
+import {Text,TextInput} from './scaled-text';
 import {Feather} from '@expo/vector-icons';
 import {AGENCIES} from '../lib/sources';
 import {PROVIDERS,AI_DEFAULT_MODELS,type AIProvider} from '../lib/ai';

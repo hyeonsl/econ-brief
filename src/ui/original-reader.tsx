@@ -1,17 +1,19 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Linking,Pressable,ScrollView,Text,View} from 'react-native';
+import {ActivityIndicator,Linking,Pressable,ScrollView,View} from 'react-native';
+import {Text} from './scaled-text';
 import {WebView as NativeWebView,type WebViewMessageEvent} from 'react-native-webview';
 import type {AndroidWebViewProps} from 'react-native-webview/lib/WebViewTypes';
 // The SDK 58/RN 0.88 strict type intersection for the cross-platform entrypoint
 // currently reduces platform-specific WebView props to never. Use Android props.
 const WebView=NativeWebView as unknown as React.ForwardRefExoticComponent<AndroidWebViewProps & React.RefAttributes<{injectJavaScript:(script:string)=>void}>>;
-import {Feather} from '@expo/vector-icons';
+import {Feather,Ionicons} from '@expo/vector-icons';
 import {FileMode} from 'expo-file-system';
 import type {Article} from '../lib/sources';
 import type {OfflineOriginal} from '../lib/offline-originals';
 import {offlineFile} from '../lib/offline-originals';
 import {pdfViewerHtml} from '../lib/pdf-viewer-html';
 import {safeDocumentUrl} from '../lib/document-links';
+import {officialWebpageUrl} from '../lib/sources';
 import type {Locale} from '../lib/i18n';
 import type {Palette} from './palette';
 import {TopBar} from './parts';
@@ -31,6 +33,7 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
  onBack:()=>void;onOpenWeb:()=>void;onOpenAbstract:()=>void;onBookmark:()=>void;bookmarked:boolean;
 }){
  const english=locale==='en';
+ const websiteUrl=officialWebpageUrl(article);
  const pdfRef=useRef<{injectJavaScript:(script:string)=>void}|null>(null);
  const [text,setText]=useState('');
  const [loading,setLoading]=useState(false);
@@ -69,7 +72,7 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
     <Pressable accessibilityRole="button" accessibilityLabel={english?'Read abstract and AI summary':'초록 및 AI 요약 보기'} onPress={onOpenAbstract}
      style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="file-text" size={19} color={p.text}/></Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={english?(bookmarked?'Remove bookmark':'Bookmark and save original'):(bookmarked?'북마크 해제':'북마크 및 원문 저장')} onPress={onBookmark}
-     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="bookmark" size={20} color={bookmarked?p.accent:p.text}/></Pressable>
+     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Ionicons name={bookmarked?'bookmark':'bookmark-outline'} size={20} color={bookmarked?p.accent:p.text}/></Pressable>
     {mode!=='web'?<Pressable accessibilityRole="button" accessibilityLabel={english?'Open official website':'공식 웹사이트 열기'} onPress={onOpenWeb}
      style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="globe" size={20} color={p.text}/></Pressable>:null}
    </View>}/>
@@ -81,7 +84,7 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
    <Text style={{fontSize:12,color:p.muted,paddingHorizontal:16,paddingVertical:8}}>
     {english?'Online official website · Not stored offline':'온라인 공식 웹사이트 · 오프라인 저장본 아님'}
    </Text>
-   {safeDocumentUrl(article.url)?<WebView source={{uri:article.url}} originWhitelist={['https://*']} onShouldStartLoadWithRequest={request=>webAllowed(request.url)}
+   {safeDocumentUrl(websiteUrl)?<WebView source={{uri:websiteUrl}} originWhitelist={['https://*']} onShouldStartLoadWithRequest={request=>webAllowed(request.url)}
     onError={event=>setError(event.nativeEvent.description)} onHttpError={event=>setError('HTTP '+event.nativeEvent.statusCode)}
     javaScriptEnabled={true} style={{flex:1,backgroundColor:p.background}}/>:null}
   </View>:pdf&&original?<View style={{flex:1}}>
@@ -99,7 +102,7 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
    {loading?<ActivityIndicator color={p.accent}/>:null}
   </ScrollView>:<View style={{flex:1,justifyContent:'center',padding:20}}><Text style={{color:p.muted,textAlign:'center'}}>{english?'No offline original is available.':'오프라인 원문이 없습니다.'}</Text></View>}
   {error?<View style={{padding:12,backgroundColor:p.accentFaint}}><Text style={{fontSize:12,color:p.accent}}>{error}</Text>
-   <Pressable onPress={()=>Linking.openURL(article.url)} style={{marginTop:7}}><Text style={{color:p.accent,fontWeight:'700'}}>{english?'Open official source externally':'외부에서 공식 원문 열기'}</Text></Pressable>
+   <Pressable onPress={()=>Linking.openURL(websiteUrl)} style={{marginTop:7}}><Text style={{color:p.accent,fontWeight:'700'}}>{english?'Open official source externally':'외부에서 공식 원문 열기'}</Text></Pressable>
   </View>:null}
  </View>;
 }

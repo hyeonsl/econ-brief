@@ -4,6 +4,23 @@ export type Channel = { id:string; name:string; nameEn?:string; url:string; form
 export type Agency = { id:string; name:string; nameEn?:string; short:string; channels:Channel[] };
 export type Article = { id:string; agency:string; channel:string; title:string; description:string; url:string; date:string; author:string; imageUrl?:string; pdfUrl?:string };
 
+// The ECB Working Papers RSS supplies a direct PDF URL, not a publication webpage.
+// Use the official HTML catalogue for its website action while keeping the PDF for reading.
+export function officialWebpageUrl(article:Pick<Article,'agency'|'channel'|'url'>):string{
+ if(article.agency==='ecb'){
+  try{
+   const url=new URL(article.url);
+   if(url.hostname==='www.ecb.europa.eu'&&/^\/+pub\/pdf\//.test(url.pathname)&&/\.pdf$/i.test(url.pathname)){
+    return article.channel==='research'
+     ?'https://www.ecb.europa.eu/press/research-publications/working-papers/html/index.en.html'
+     :'https://www.ecb.europa.eu/pub/research/html/index.en.html';
+   }
+  }catch{ /* Invalid links continue through existing URL validation. */ }
+ }
+ return article.url;
+}
+
+
 export const AGENCIES:Agency[] = [
  {id:'bok',name:'한국은행',nameEn:'Bank of Korea',short:'BOK',channels:[
   {id:'issue',name:'BOK 이슈노트',nameEn:'BOK Issue Notes',url:'https://www.bok.or.kr/portal/bbs/P0002353/news.rss?menuNo=200433'},

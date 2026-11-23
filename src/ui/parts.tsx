@@ -1,5 +1,6 @@
 import React from 'react';
-import {ScrollView,Text,Pressable,View,StyleSheet} from 'react-native';
+import {ScrollView,Pressable,View,StyleSheet} from 'react-native';
+import {Text} from './scaled-text';
 import {Feather} from '@expo/vector-icons';
 import type {Palette} from './palette';
 import {t,type Locale} from '../lib/i18n';

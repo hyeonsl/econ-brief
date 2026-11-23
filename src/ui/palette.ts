@@ -46,3 +46,4 @@ export function paletteFor(appearance:Appearance,systemDark:boolean,tone:AccentT
  return {...(dark?baseDark:baseLight),...surfaces,accent:dark?selected.dark:selected.light,accentFaint:surfaces.accentFaint||(dark?'#34373B':'#F0F2F2')};
 }
 export function articleFontSize(size:TextSize):number{return size==='extra'?22:size==='large'?19:17;}
+export const textScaleFactor=(size:TextSize):number=>articleFontSize(size)/articleFontSize('normal');

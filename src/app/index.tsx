@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Animated,BackHandler,FlatList,Linking,PanResponder,Platform,Pressable,RefreshControl,ScrollView,StatusBar,Text,TextInput,View,useColorScheme} from 'react-native';
+import {ActivityIndicator,Alert,Animated,BackHandler,FlatList,Linking,PanResponder,Platform,Pressable,RefreshControl,ScrollView,StatusBar,View,useColorScheme} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Feather} from '@expo/vector-icons';
 import {AGENCIES,Article,fetchChannel,newestFirst,scoreArticle,formatAbstractForReading} from '../lib/sources';
@@ -14,6 +14,8 @@ import {paletteFor,articleFontSize} from '../ui/palette';
 import {t,agencyLabel,channelLabel,type MessageKey} from '../lib/i18n';
 import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,UnderlineTabs,RoundedFilterTabs,FILTER_OVERLAY_HEIGHT,TITLE_BAR_HEIGHT} from '../ui/parts';
 import {ArticleRow,dateCaption} from '../ui/article-row';
+import {Text,TextInput,TextScaleProvider} from '../ui/scaled-text';
+import {Ionicons} from '@expo/vector-icons';
 import {CustomizeSections} from '../ui/customize';
 import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSettings} from '../ui/settings';
 import {getOfflineOriginal,saveOfflineOriginal,findPublicationPdf,offlineFile,type OfflineOriginal} from '../lib/offline-originals';
@@ -412,7 +414,7 @@ export default function EconBrief(){
    </View>
   </>)}
   <UnderlineTabs p={p} locale={lang} selected={homeAgency} onSelect={id=>{setHomeAgency(id);expandHeader();}}
-    items={[{id:'today',label:'Today'},...prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=>({id,label:findAgency(id)?.short||id}))]}
+    items={[{id:'today',label:tr('today')},...prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=>({id,label:findAgency(id)?.short||id}))]}
     plus={()=>setSheet(true)}/>
   {warning}
   {renderList(homeItems,homeAgency==='today',
@@ -423,7 +425,7 @@ export default function EconBrief(){
  </>;
  const feedScreen=<>
   {collapsibleHeader(<>
-   <TopBar title={tr('myFeed')} locale={lang} p={p} action={<IconButton name="settings" label={tr('feedSettings')} p={p} size={25} onPress={()=>navigate('feedSettings')}/>}/>
+   <TopBar title={tr('myFeed')} locale={lang} p={p} action={<IconButton name="sliders" label={tr('feedSettings')} p={p} size={25} onPress={()=>navigate('feedSettings')}/>}/>
   </>)}
   <UnderlineTabs p={p} selected={feedTab} onSelect={id=>{setFeedTab(id as FeedTab);expandHeader();}}
     items={feedTabItems.map(({id})=>({id,label:tr(id)}))}/>
@@ -454,20 +456,20 @@ export default function EconBrief(){
 
  const detailScreen=detail?<View style={{flex:1}}>
   <TopBar title={tr('details')} locale={lang} p={p} onBack={()=>{cancelSummary();setDetail(null);}}
-   action={<IconButton name={saved.includes(detail.id)?'bookmark':'bookmark'} label={tr('bookmark')} p={p} onPress={()=>toggleSaved(detail.id)}/>}/>
+   action={<Pressable accessibilityRole="button" accessibilityLabel={tr(saved.includes(detail.id)?'cancelSave':'bookmark')} onPress={()=>void toggleSaved(detail.id)} style={{padding:10}}><Ionicons name={saved.includes(detail.id)?'bookmark':'bookmark-outline'} size={23} color={saved.includes(detail.id)?p.accent:p.text}/></Pressable>}/>
   <ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:50}}>
    <Text style={{fontSize:13,fontWeight:'800',color:p.accent,marginTop:20}}>
     {agencyLabel(findAgency(detail.agency),lang)} · {channelLabel(findAgency(detail.agency)?.channels.find(c=>c.id===detail.channel),lang)}
    </Text>
-   <Text style={{fontWeight:'800',color:p.text,letterSpacing:-0.5,fontSize:articleFontSize(prefs.textSize)+7,lineHeight:(articleFontSize(prefs.textSize)+7)*1.4,marginTop:13}}>{detail.title}</Text>
+   <Text style={{fontWeight:'800',color:p.text,letterSpacing:-0.5,fontSize:articleFontSize('normal')+7,lineHeight:(articleFontSize('normal')+7)*1.4,marginTop:13}}>{detail.title}</Text>
    <Text style={{color:p.muted,fontSize:12,marginTop:16,marginBottom:22}}>{dateCaption(detail.date,lang)}{detail.author?' · '+detail.author:''}</Text>
    <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:30}}>
     <Pressable onPress={()=>openOriginal(detail)} style={{paddingHorizontal:18,backgroundColor:p.accent,borderRadius:25,paddingVertical:13,flexDirection:'row',gap:8}}><Feather name="external-link" color={p.onAccent} size={17}/><Text style={{color:p.onAccent,fontWeight:'800'}}>{tr('officialOpen')}</Text></Pressable>
-    <Pressable onPress={()=>toggleSaved(detail.id)} accessibilityLabel={tr('save')} style={{padding:11,borderWidth:1,borderColor:p.border,borderRadius:25}}><Feather name="bookmark" color={saved.includes(detail.id)?p.accent:p.text} size={20}/></Pressable>
+    <Pressable onPress={()=>toggleSaved(detail.id)} accessibilityRole="button" accessibilityLabel={tr(saved.includes(detail.id)?'cancelSave':'bookmark')} style={{padding:11,borderWidth:1,borderColor:p.border,borderRadius:25}}><Ionicons name={saved.includes(detail.id)?'bookmark':'bookmark-outline'} color={saved.includes(detail.id)?p.accent:p.text} size={20}/></Pressable>
    </View>
    <Divider p={p}/>
    <KeyValueLabel title={tr('abstractTitle')} p={p}/>
-   <Text style={{fontSize:Math.max(15,articleFontSize(prefs.textSize)-1),lineHeight:articleFontSize(prefs.textSize)*1.6,color:p.text}}>{detail.description?formatAbstractForReading(detail.description):tr('noAbstract')}</Text>
+   <Text style={{fontSize:Math.max(15,articleFontSize('normal')-1),lineHeight:articleFontSize('normal')*1.6,color:p.text}}>{detail.description?formatAbstractForReading(detail.description):tr('noAbstract')}</Text>
    <View style={{marginTop:32,borderTopWidth:1,borderTopColor:p.border,paddingTop:21}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Feather name="cpu" size={22} color={p.accent}/><Text style={{fontSize:19,fontWeight:'800',color:p.text}}>{tr('aiHelper')}</Text></View>
     <Text style={{fontSize:12,lineHeight:20,color:p.muted,marginVertical:12}}>{tr('aiExcerptNotice')}</Text>
@@ -516,7 +518,7 @@ export default function EconBrief(){
  };
  if(!ready)return <SafeAreaView style={{flex:1,backgroundColor:p.background,justifyContent:'center'}}><ActivityIndicator color={p.accent} size="large"/></SafeAreaView>;
  const showBottom=page==='main'&&!detail&&!reader;
- return <SafeAreaView edges={['top','bottom']} style={{flex:1,backgroundColor:p.background}}>
+ return <TextScaleProvider size={prefs.textSize}><SafeAreaView edges={['top','bottom']} style={{flex:1,backgroundColor:p.background}}>
   <StatusBar barStyle={p.dark?'light-content':'dark-content'}/>
   <View style={{flex:1}}>{content()}
    {pdfJob?<PdfTextExtractor key={pdfJob.token+':'+pdfJob.original.filename} original={pdfJob.original}
@@ -534,5 +536,5 @@ export default function EconBrief(){
   <CustomizeSections p={p} locale={lang} visible={sheet} selected={prefs.homeOrder.filter(id=>prefs.agencies.includes(id))}
    onChange={order=>{updatePrefs({homeOrder:order,agencies:order});if(homeAgency!=='today'&&!order.includes(homeAgency))setHomeAgency('today');}}
    onClose={()=>{setSheet(false);void refresh(prefs);}}/>
- </SafeAreaView>;
+ </SafeAreaView></TextScaleProvider>;
 }
