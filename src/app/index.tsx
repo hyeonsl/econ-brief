@@ -6,6 +6,8 @@ import {AGENCIES,Article,fetchChannel,newestFirst,scoreArticle,formatAbstractFor
 import {toggleFilter,activeFilter} from '../lib/filters';
 import {AI_DEFAULT_MODELS} from '../lib/ai';
 import {summarizeFullText,type FullTextSource} from '../lib/fulltext-summary';
+import {preparePdfForVision,prepareWebVisuals} from '../lib/vision-source';
+import {requestVision,VISION_SYSTEM} from '../lib/vision-ai';
 import {PdfTextExtractor,type PdfExtracted} from '../ui/pdf-text-extractor';
 import {DEFAULT_PREFS,Prefs,bookmarkIds,getKey,loadArticles,loadPrefs,readSummary,saveArticles,saveKey,savePrefs,setBookmark,writeSummary} from '../lib/storage';
 import {paletteFor,articleFontSize} from '../ui/palette';
@@ -177,7 +179,7 @@ export default function EconBrief(){
    }
   }catch(e){Alert.alert(tr('saveFailed'),String(e));}
  };
- const fullTextCacheModel=()=>['fulltext-v1',prefs.aiModel.trim()||AI_DEFAULT_MODELS[prefs.aiProvider],prefs.aiLanguage,prefs.aiStyle].join(':');
+ const fullTextCacheModel=()=>['visual-v2',prefs.aiModel.trim()||AI_DEFAULT_MODELS[prefs.aiProvider],prefs.aiLanguage,prefs.aiStyle].join(':');
  const openDetail=async(a:Article)=>{
   cancelSummary();preparedSource.current=null;setSourcePreview('');setDetail(a);setSummary('');
   const token=summaryToken.current;
@@ -316,21 +318,82 @@ export default function EconBrief(){
   summaryAbort.current=controller;setAiBusy(true);setAiStatus(tr('aiFetchingOriginal'));
   const article=detail;
   try{
-   const source=await loadOriginalText(article,token);
+   const provider=prefs.aiProvider,model=prefs.aiModel.trim()||AI_DEFAULT_MODELS[provider];
+   const original=await ensureOriginal(article);
    if(token!==summaryToken.current)return;
-   setAiStatus(tr('aiAnalyzing'));
-   const result=await summarizeFullText({
-    provider:prefs.aiProvider,key:apiKey,model:prefs.aiModel.trim()||AI_DEFAULT_MODELS[prefs.aiProvider],
-    language:prefs.aiLanguage,style:prefs.aiStyle,title:article.title,agency:article.agency,
-    source,locale:lang,signal:controller.signal,
-    onProgress:s=>{if(token===summaryToken.current)setAiStatus(
-     s.stage==='part'?tr('aiChunkProgress',{current:s.current,total:s.total}):tr('aiCombining'));},
-   });
+   const goal=tr('aiVisualGoal')+'\n'+
+    'Document: '+article.title+'\nInstitution: '+article.agency+
+    '\nLanguage: '+prefs.aiLanguage+'\nStyle: '+prefs.aiStyle+
+    '\nProvide grounded findings, method, economic implications, limitations. Distinguish visible charts and figures from uncertain interpretations. Do not invent statistics.';
+   const system=VISION_SYSTEM+' Respond in '+prefs.aiLanguage+'.';
+   let body='';
+   if(original.kind==='pdf'){
+    setAiStatus(tr('aiPreparingVisuals'));
+    const pdf=await preparePdfForVision(original,provider);
+    if(token!==summaryToken.current)return;
+    if(pdf){
+     setAiStatus(tr('aiAnalyzingVisuals'));
+     const answer=await requestVision(provider,apiKey,model,system,{prompt:goal,pdf},controller.signal);
+     body=tr('aiPdfVisionCoverage',{size:(original.size/1024/1024).toFixed(1)})+'\n\n'+answer;
+    }else{
+     // Above the safe inline document limit: do not mislabel a text-only result
+     // as visual PDF analysis.
+     const source=await loadOriginalText(article,token);
+     setAiStatus(tr('aiAnalyzing'));
+     const result=await summarizeFullText({
+      provider,key:apiKey,model,language:prefs.aiLanguage,style:prefs.aiStyle,
+      title:article.title,agency:article.agency,source,locale:lang,signal:controller.signal,
+      onProgress:s=>{if(token===summaryToken.current)setAiStatus(
+       s.stage==='part'?tr('aiChunkProgress',{current:s.current,total:s.total}):tr('aiCombining'));},
+     });
+     body=tr('aiVisualFallback')+'\n'+result.coverage+'\n\n'+result.summary;
+    }
+   }else{
+    const source=await loadOriginalText(article,token);
+    if(token!==summaryToken.current)return;
+    setAiStatus(tr('aiPreparingVisuals'));
+    let visuals:{images:Awaited<ReturnType<typeof prepareWebVisuals>>['images'];candidates:number;omitted:number;dynamicOrSvg:number}={
+     images:[],candidates:0,omitted:0,dynamicOrSvg:0};
+    let imageLookupFailed=false;
+    try{visuals=await prepareWebVisuals(original.sourceUrl,controller.signal);}
+    catch(e){if(controller.signal.aborted)throw e;imageLookupFailed=true;}
+    if(token!==summaryToken.current)return;
+    const omissions=visuals.omitted+visuals.dynamicOrSvg;
+    const coverage=tr('aiWebVisionCoverage',{count:visuals.images.length})+
+     (omissions||imageLookupFailed?tr('aiVisualMissing'):'');
+    if(visuals.images.length){
+     setAiStatus(tr('aiAnalyzingVisuals'));
+     let supportingText=source.text;
+     if(supportingText.length>24000){
+      const textResult=await summarizeFullText({
+       provider,key:apiKey,model,language:prefs.aiLanguage,style:prefs.aiStyle,
+       title:article.title,agency:article.agency,source,locale:lang,signal:controller.signal,
+       onProgress:s=>{if(token===summaryToken.current)setAiStatus(
+        s.stage==='part'?tr('aiChunkProgress',{current:s.current,total:s.total}):tr('aiCombining'));},
+      });
+      supportingText='Earlier source-text analysis (images not yet reviewed):\n'+textResult.summary;
+     }
+     if(token!==summaryToken.current)return;
+     const answer=await requestVision(provider,apiKey,model,system,
+      {prompt:goal+'\nActual official webpage body/evidence:\n'+supportingText+
+       '\nAnalyze the attached graphs together with the text, and state if visuals are omitted.',images:visuals.images},
+      controller.signal);
+     body=coverage+'\n\n'+answer;
+    }else{
+     setAiStatus(tr('aiAnalyzing'));
+     const result=await summarizeFullText({
+      provider,key:apiKey,model,language:prefs.aiLanguage,style:prefs.aiStyle,
+      title:article.title,agency:article.agency,source,locale:lang,signal:controller.signal,
+      onProgress:s=>{if(token===summaryToken.current)setAiStatus(
+       s.stage==='part'?tr('aiChunkProgress',{current:s.current,total:s.total}):tr('aiCombining'));},
+     });
+     body=(omissions||imageLookupFailed?tr('aiVisualFallback')+'\n':'')+
+      coverage+' · '+result.coverage+'\n\n'+result.summary;
+    }
+   }
    if(token!==summaryToken.current)return;
-   const body=result.coverage+' · '+source.text.length.toLocaleString(lang==='ko'?'ko-KR':'en-US')+
-    (lang==='ko'?'자':' characters')+(result.partial?tr('aiPartialLabel'):'')+'\n\n'+result.summary;
    setSummary(body);
-   await writeSummary(article.id,prefs.aiProvider+':'+fullTextCacheModel(),body);
+   await writeSummary(article.id,provider+':'+fullTextCacheModel(),body);
   }catch(e){
    if(token===summaryToken.current&&!controller.signal.aborted)
     Alert.alert(tr('aiError'),String(e instanceof Error?e.message:e));

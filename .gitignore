@@ -43,6 +43,7 @@ example
 /android
 econbrief-debug.apk
 econbrief-standalone.apk
+econbrief-standalone-*.apk
 reuters-*-qa.png
 sync-debug.ps1
 build-short.ps1.bak

@@ -40,14 +40,14 @@ Android 우선 React Native + Expo SDK 58 + TypeScript 기반 프로토타입입
 - **제한:** 원문 접근이 제한되거나 저작권상 재배포가 허용되지 않는 파일은 접근 권한을 우회하지 않습니다. 저장은 개인 열람용이며 앱 밖으로 파일을 재배포하지 않습니다. 앱 삭제 시 데이터는 삭제될 수 있습니다. 스캔·이미지 PDF의 OCR은 지원하지 않습니다.
 - **구현 파일:** `src/lib/offline-originals.ts`, `src/lib/document-links.ts`, `src/lib/pdf-viewer-html.ts`, `src/ui/original-reader.tsx`; PDF.js 번들 생성은 `scripts/build-pdf-assets.cjs`.
 
-## 공식 원문 기반 AI 요약 (2026-11-23)
+## 공식 원문·시각자료 기반 AI 요약 (2026-11-23)
 
-- 사용자가 **AI 요약 생성** 버튼을 누르면 다운로드·저장된 공식 원문을 우선 확인합니다. PDF는 앱 내 PDF.js `getTextContent`로 페이지별 텍스트를 추출하고, 웹페이지는 공개 HTML의 본문 텍스트를 추출합니다. RSS 초록은 원문이 없을 때 전문인 척 대신 사용하지 않습니다.
+- 사용자가 **AI 요약 생성** 버튼을 누르면 공식 원문을 확인합니다. **PDF는 원본 파일을 OpenAI Responses/Anthropic Messages/Gemini GenerateContent의 문서·시각 입력으로 직접 전달**합니다. PDF 페이지의 그래프·표·수식은 사용 모델의 시각 이해 기능으로 함께 처리됩니다. **웹페이지는 텍스트와 관련 PNG/JPEG/WebP 그래프 이미지를 함께 전달**합니다. RSS 초록을 전문처럼 대신 전달하지 않습니다.
 - API 요약 이전에 **원문 텍스트 미리보기 (AI 전송 없음)** 버튼으로 추출된 내용·분량과 PDF 페이지 수를 확인할 수 있습니다. 실제 Android 에뮬레이터에서 Fed 웹페이지 **15,486자**, 한국은행 이슈노트 **30/30페이지, 39,958자** 추출을 검증했습니다. 이 미리보기는 개인 API 키 없이 작동합니다.
-- 긴 원문은 구간별로 분리해 순차 요약한 뒤 결과를 종합합니다. 읽지 못한 페이지, 초과 글자 수, 본문 추출 실패는 명확히 구분합니다. 무제한 본문 분석은 지원하지 않습니다. PDF 페이지는 최대 240페이지·20만 자까지 추출하고, AI 분석 입력은 최대 11구간×13,500자(약 14만 8,500자)입니다. 초과 부분은 **부분 분석**으로 표시합니다.
-- AI 호출은 기존 OpenAI·Anthropic·Gemini의 사용자 API 키와 모델을 사용합니다. **원문 텍스트는 사용자가 요약 버튼을 눌렀을 때 선택한 업체에 직접 전송**됩니다. 분할 분석에는 여러 번 API 요청이 들어가 추가 비용이 발생할 수 있습니다. 사용자 API 키로 실제 유료 추론을 실행하지 않았으며, 모의 AI 함수로 분할·요약·취소를 검증했습니다.
-- 결과에는 분석한 문서 종류·페이지 범위·텍스트 글자 수·부분 분석 여부를 표시하고, 기존 RSS 초록 요약 캐시와 구분해 모델/언어/형식별로 기기 로컬 SQLite에 저장합니다. 스캔 PDF·차단된 페이지는 추출 실패를 안내하며 OCR이나 페이월 우회는 제공하지 않습니다.
-- 구현: `src/lib/pdf-text-html.ts`, `src/ui/pdf-text-extractor.tsx`, `src/lib/fulltext-summary.ts`, `src/app/index.tsx`.
+- 멀티모달 PDF는 12MB 이하에서 기기 로컬 파일을 Base64로 전달합니다. 더 큰 파일은 OpenAI·Anthropic에 공개 HTTPS PDF URL을 전달할 수 있으나 **Gemini 또는 45MB 초과 PDF는 텍스트 기반 대체 경로**로 전환하고 시각자료 미분석을 분명하게 표시합니다. 모델별 실제 파일·페이지 제한이 적용되며 해당 요청이 실패하면 사용자가 오류를 확인할 수 있습니다. 웹페이지 이미지는 최대 4개, 개별 3MB·합계 8MB 제한입니다. SVG·동적 `<canvas>` 차트·접근 불가 이미지의 누락 가능성을 표시합니다. 긴 웹 본문은 구간별 분석 후 이미지와 합쳐 최종 요약합니다.
+- AI 호출은 기존 OpenAI·Anthropic·Gemini의 사용자 API 키와 모델을 사용합니다. 사용자가 요청할 때만 **PDF 원본 또는 웹페이지 텍스트·선별된 이미지**를 AI 업체에 직접 전송합니다. 그래프·PDF 시각 처리에는 추가 토큰/비용이 발생할 수 있습니다. 실제 유료 AI 호출은 개인 키 없이 수행하지 않았으며, 각 API의 멀티모달 요청 구조와 모의 응답을 테스트했습니다.
+- 결과는 시각자료 처리 방식·PDF 크기 또는 웹 이미지 수와 누락 가능성을 함께 표시하고, 기존 텍스트 전용/초록 기반 요약과 구분하여 `visual-v2` 캐시로 로컬 SQLite에 저장합니다. PDF 시각 이해가 가능한 모델은 스캔 문서도 처리할 수 있지만, OCR 정확도를 보장하지 않습니다. 접근 제한과 페이월을 우회하지 않습니다.
+- 구현: `src/lib/vision-ai.ts`(3개 업체의 문서·이미지 요청), `src/lib/vision-source.ts`(원문 파일/이미지 준비), `src/lib/web-figures.ts`(시각자료 발견), `src/lib/fulltext-summary.ts`(텍스트 대체), `src/app/index.tsx`(AI 요약 흐름), `src/lib/pdf-text-html.ts`(미리보기 및 텍스트 대체).
 
 ## 개발
 
@@ -65,16 +65,18 @@ npx expo export --platform android
 
 원본 프로젝트는 `C:\Users\gumtr\Workspace\Projects\.agent\econbrief`에 보관합니다. Windows CMake 경로 문제 때문에 네이티브 빌드는 짧은 임시 경로 `C:\eb`에서 수행했습니다. **2026-11-22 새 Expo FileSystem·WebView 모듈이 포함된 Android x86_64 Debug APK 빌드·설치가 성공**했고, 실제 BOK PDF 다운로드/오프라인 30페이지 열람 및 다른 자료의 북마크 자동 다운로드까지 테스트했습니다. 독립 실행형 릴리스 APK는 Windows Ninja의 긴 경로 제한으로 아직 생성하지 못했습니다.
 
-- `econbrief-debug.apk`: **새 원문 다운로드/뷰어 네이티브 모듈을 포함하여 재빌드한 최신 90.9 MB Debug APK**. Android x86_64 에뮬레이터에서 설치·검증했고, JavaScript는 Metro 개발 서버가 필요합니다. ARM 휴대폰용 독립 실행 APK를 대신하지 않습니다.
+- `econbrief-debug.apk`: 이전 Android 개발용 APK로 Metro 서버가 필요합니다.
+- `econbrief-standalone-arm64.apk`: ARM64 전용 독립 실행 Release APK(약 40.1MB). 실제 휴대폰 내부 설치 테스트는 아직 별도로 수행하지 않았습니다.
+- `econbrief-standalone-universal.apk`: ARM64+x86_64 독립 실행 Release APK(약 67.1MB). Android `freesia_test` 에뮬레이터에 `adb install -r`로 기존 데이터 유지 설치한 뒤, **Metro/ADB reverse 없이** 홈·자료 읽기·AI 설정 UI를 확인했습니다. 내부 테스트용 Android Debug 인증서로 서명했습니다. Google Play용 프로덕션 키가 아닙니다.
 - **빌드 우회책:** 임시 `C:\eb\android\app\build.gradle`의 `defaultConfig`에 `externalNativeBuild { cmake { arguments '-DCMAKE_OBJECT_PATH_MAX=160' } }`를 추가하고 `-PreactNativeArchitectures=x86_64` 옵션으로 `:app:assembleDebug` 실행하면 성공했습니다. 설정은 임시 빌드 폴더용이며 자동으로 원본 소스에 반영되지 않습니다.
-- **독립 실행 Release APK 미완료:** Android SDK CMake 3.22.1/Ninja에서 React Native Gesture Handler C++ 코드 생성 객체 경로 문제(`ninja: error: mkdir(...)`)로 ARM64 및 x86_64 릴리스 빌드 모두 실패했습니다. 실제 휴대폰에 설치할 APK는 CMake/Ninja 빌드 환경 개선 후 별도 서명·검증이 필요합니다.
+- **독립 실행 Release APK 생성(2026-11-23):** WSL2 Ubuntu의 Linux JDK17·Android SDK/NDK/CMake 환경에서 `:app:assembleRelease -PreactNativeArchitectures=arm64-v8a`가 **BUILD SUCCESSFUL**로 끝났습니다. `econbrief-standalone-arm64.apk`(40,062,334바이트)는 Metro 없이 실행되는 ARM64 Android 앱이며 APK v2 서명을 검증했습니다. **Android Debug 인증서로 서명된 내부 테스트용 APK**로 Google Play 배포용 프로덕션 키를 사용하지 않았습니다. Windows에서 기존 개발용 APK와 서명이 다르면 덮어쓰지 못할 수 있으니 앱 데이터 백업 없이 삭제하지 마세요. 재빌드 스크립트는 `scripts/build-linux-apk.sh`을 참조하세요.
 
 ## 데이터/보안/기능 범위
 
 - 기관 RSS에서 수집 가능한 범위만 통합합니다. 기관의 모든 역사적 자료나 무료 전문을 보장하지 않습니다.
 - 앱 전용 서버, 회원가입, 사용자 API 키 서버 저장은 없습니다.
-- AI 요약은 사용자의 명시적 요청에 따라 추출 가능한 공식 PDF·웹페이지 본문을 OpenAI, Anthropic 또는 Gemini API로 보냅니다. 업체별 개인 키를 SecureStore에 저장하며 사용 모델·호출 가능 여부·이용료는 사용자 계정의 조건을 따릅니다. PDF 스캔본·접근 제한 페이지는 초록으로 몰래 대체하지 않습니다. 실제 유료 호출은 개인 키 없이 테스트하지 않았습니다.
-- 공개 원문 PDF와 접근 가능한 공식 웹페이지 텍스트를 오프라인으로 저장하고 앱 안에서 읽을 수 있습니다. PDF 텍스트 추출·분할 AI 분석을 제공하며, 스캔 PDF OCR·로그인·유료 원문 접근·원문 전체 검색·자동 동기화는 지원하지 않습니다.
+- AI 요약은 사용자의 명시적 요청에 따라 공개 PDF 원본 또는 웹페이지 본문·그래프 이미지(선별·크기 제한)를 OpenAI, Anthropic 또는 Gemini API로 직접 보냅니다. 업체별 개인 키는 SecureStore에 저장하며 모델 가용성·이용료는 사용자 계정의 조건을 따릅니다. PDF가 API 입력 제한에 걸리면 텍스트 대체 결과에 시각자료 미분석을 표시합니다. 개인 키가 없어 유료 실제 API 추론은 검증하지 않았습니다.
+- 공개 원문 PDF와 접근 가능한 웹페이지 텍스트를 오프라인으로 저장하고 읽을 수 있습니다. 지원 AI 모델은 PDF 내 그래프·표·수식을 원문 기반으로 분석하며 웹의 PNG/JPEG/WebP 시각자료를 함께 입력받습니다. SVG·동적 차트·접근 제한 이미지는 현재 완전한 시각 분석을 보장하지 못합니다. 로그인·유료 원문 접근·원문 전체 검색·자동 동기화는 지원하지 않습니다.
 - 저장된 제목/초록/북마크/AI 요약과 다운로드한 PDF/웹페이지 텍스트는 오프라인 열람할 수 있습니다. 원문 사이트의 온라인 WebView는 인터넷이 필요합니다.
 - 앱 종료 중 항상 동작하는 백그라운드 데이터 수집, 실시간 푸시, 계정 동기화는 지원하지 않습니다.
 - 각 기관과 출간물의 저작권/이용조건이 적용됩니다. 이미지는 피드에서 직접 제공한 URL이 존재하는 경우에만 표시합니다.
