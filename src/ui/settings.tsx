@@ -9,6 +9,7 @@ import {agencyLabel,channelLabel,t,type Locale,type MessageKey} from '../lib/i18
 import type {Palette,Appearance,TextSize} from './palette';
 import {ACCENT_OPTIONS} from './palette';
 import {ActionRow,ChoiceChip,Divider,KeyValueLabel,TopBar} from './parts';
+import {PRESET_SUMMARY_FORMATS,CUSTOM_SUMMARY_FORMAT,MAX_CUSTOM_SUMMARY_LENGTH} from '../lib/summary-format';
 
 const pad={paddingHorizontal:20,paddingBottom:52};
 const field=(p:Palette)=>({borderRadius:9,borderColor:p.border,borderWidth:1,backgroundColor:p.input,color:p.text,paddingHorizontal:15,minHeight:48,fontSize:15} as const);
@@ -137,6 +138,11 @@ export function PreferenceSettings({prefs,p,onBack,onUpdate}: {prefs:Prefs;p:Pal
  <Text style={{fontSize:15,fontWeight:'700',color:p.text}}>{t(lang,'showAbstract')}</Text><Switch value={prefs.showExcerpts} onValueChange={v=>onUpdate({showExcerpts:v})} thumbColor="#FFF" trackColor={{true:p.accent,false:p.panel}}/>
  </View>
  <Divider p={p}/>
+ <View style={{minHeight:69,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12}}>
+  <Text style={{fontSize:15,fontWeight:'700',color:p.text,flex:1}}>{t(lang,'showThumbnails')}</Text>
+  <Switch accessibilityLabel={t(lang,'showThumbnails')} value={prefs.showThumbnails} onValueChange={v=>onUpdate({showThumbnails:v})} thumbColor="#FFF" trackColor={{true:p.accent,false:p.panel}}/>
+ </View>
+ <Divider p={p}/>
  <KeyValueLabel title={t(lang,'titleSize')} description={t(lang,'titleSizeHelp')} p={p}/>
  <View style={{flexDirection:'row',marginBottom:26}}>
  {sizes.map(x=><ChoiceChip key={x.value} label={t(lang,x.key)} chosen={prefs.textSize===x.value} p={p} onPress={()=>onUpdate({textSize:x.value})}/>)}
@@ -177,8 +183,18 @@ export function AISettings({prefs,p,onBack,onUpdate,apiKey,onApiKey,saveSecret}:
  <TextInput style={field(p)} value={prefs.aiLanguage} onChangeText={v=>onUpdate({aiLanguage:v})}/>
  <KeyValueLabel title={t(lang,'summaryFormat')} p={p}/>
  <View style={{flexDirection:'row',flexWrap:'wrap'}}>
- {(['sum3','sum5','sumStructure'] as MessageKey[]).map((key,i)=><ChoiceChip key={key} label={t(lang,key)} chosen={prefs.aiStyle===['핵심 3문장','핵심 5문장','연구질문·방법·결론'][i]} p={p} onPress={()=>onUpdate({aiStyle:['핵심 3문장','핵심 5문장','연구질문·방법·결론'][i]})}/>)}
+ {PRESET_SUMMARY_FORMATS.map(x=><ChoiceChip key={x.key} label={t(lang,x.key)} chosen={prefs.aiStyle===x.value} p={p} onPress={()=>onUpdate({aiStyle:x.value})}/>)}
+ <ChoiceChip label={t(lang,'summaryCustom')} chosen={prefs.aiStyle===CUSTOM_SUMMARY_FORMAT} p={p} onPress={()=>onUpdate({aiStyle:CUSTOM_SUMMARY_FORMAT})}/>
  </View>
+ {prefs.aiStyle===CUSTOM_SUMMARY_FORMAT?<View style={{marginTop:4}}>
+  <Text style={{fontSize:12,color:p.muted,lineHeight:19,marginBottom:9}}>{t(lang,'summaryCustomHelp')}</Text>
+  <TextInput multiline textAlignVertical="top" numberOfLines={5} maxLength={MAX_CUSTOM_SUMMARY_LENGTH}
+   accessibilityLabel={t(lang,'summaryCustom')}
+   placeholder={t(lang,'summaryCustomPlaceholder')} placeholderTextColor={p.muted}
+   value={prefs.aiCustomFormat} onChangeText={v=>onUpdate({aiCustomFormat:v})}
+   style={[field(p),{minHeight:125,paddingTop:13,paddingBottom:13}]}/>
+  <Text style={{color:p.muted,textAlign:'right',fontSize:11,marginTop:5}}>{prefs.aiCustomFormat.length}/{MAX_CUSTOM_SUMMARY_LENGTH}</Text>
+ </View>:null}
  <Text style={{color:p.muted,fontSize:12,lineHeight:19,marginTop:17}}>{t(lang,'aiNote')}</Text>
  </ScrollView>
  </>;

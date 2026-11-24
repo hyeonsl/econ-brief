@@ -19,14 +19,14 @@ export function TopBar({title,p,onBack,action,subtitle,locale='ko'}: {title:stri
  {action||null}
  </View>;
 }
-export function UnderlineTabs({items,selected,onSelect,p,plus,small=false,locale='ko'}:{
- items:{id:string;label:string}[];selected:string;onSelect:(id:string)=>void;p:Palette;plus?:()=>void;small?:boolean;locale?:Locale;
+export function UnderlineTabs({items,selected,onSelect,p,plus,plusLabel,small=false,locale='ko'}:{
+ items:{id:string;label:string}[];selected:string;onSelect:(id:string)=>void;p:Palette;plus?:()=>void;plusLabel?:string;small?:boolean;locale?:Locale;
 }){
  return <View style={{flexDirection:'row',alignItems:'center'}}> 
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingLeft:17,paddingRight:plus?0:10}}>
  {items.map(t=><Pressable accessibilityRole="tab" accessibilityState={{selected:selected===t.id}} key={t.id} onPress={()=>onSelect(t.id)} style={{marginRight:26,paddingHorizontal:2,paddingTop:small?10:15,paddingBottom:13,borderBottomWidth:3,borderBottomColor:selected===t.id?p.accent:'transparent'}}><Text style={{fontSize:small?14:17,fontWeight:selected===t.id?'800':'700',color:selected===t.id?p.accent:p.text}}>{t.label}</Text></Pressable>)}
  </ScrollView>
- {plus?<Pressable onPress={plus} accessibilityRole="button" accessibilityLabel={t(locale,'editSources')} style={{height:49,width:51,alignItems:'center',justifyContent:'center',}}><Feather name="plus" size={24} color={p.text}/></Pressable>:null}
+ {plus?<Pressable onPress={plus} accessibilityRole="button" accessibilityLabel={plusLabel||t(locale,'editSources')} style={{height:49,width:51,alignItems:'center',justifyContent:'center',}}><Feather name="plus" size={24} color={p.text}/></Pressable>:null}
  </View>;
 }
 export function ActionRow({title,p,onPress,subtitle,icon,end}: {title:string;p:Palette;onPress:()=>void;subtitle?:string;icon?:IconName;end?:React.ReactNode}){

@@ -8,7 +8,7 @@ import {DEFAULT_NEWS_SOURCES} from './news';
 import {AI_DEFAULT_MODELS,normalizeProvider,type AIProvider} from './ai';
 
 export type ReadingMode='abstract'|'original';
-export type Prefs={ readingMode:ReadingMode; agencies:string[]; homeOrder:string[]; channels:Record<string,string[]>; feedAgencies:string[]; feedChannels:Record<string,string[]>; keywords:string[]; aiProvider:AIProvider; aiModel:string; aiModels:Record<AIProvider,string>; aiLanguage:string; aiStyle:string; appearance:'light'|'system'|'dark'; accentTone:AccentTone; language:Locale; showExcerpts:boolean; textSize:'normal'|'large'|'extra'; newsSources:string[]; newsGoogleEnabled:boolean };
+export type Prefs={ readingMode:ReadingMode; agencies:string[]; homeOrder:string[]; channels:Record<string,string[]>; feedAgencies:string[]; feedChannels:Record<string,string[]>; keywords:string[]; aiProvider:AIProvider; aiModel:string; aiModels:Record<AIProvider,string>; aiLanguage:string; aiStyle:string; appearance:'light'|'system'|'dark'; accentTone:AccentTone; language:Locale; showExcerpts:boolean; textSize:'normal'|'large'|'extra'; showThumbnails:boolean; newsSources:string[]; aiCustomFormat:string };
 export const DEFAULT_PREFS:Prefs={
  agencies:['bok','bis','fed','ecb'],homeOrder:['bok','bis','fed','ecb'],
  readingMode:'original',
@@ -16,8 +16,8 @@ export const DEFAULT_PREFS:Prefs={
  feedAgencies:['bok','bis','fed','ecb'],
  feedChannels:{worldbank:['working','country','development'],bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin'],boc:['working','notes','discussion','outlook'],rba:['research','bulletin','stability','outlook'],snb:['research','reports','quarterly']},
  keywords:['인플레이션','통화정책','inflation','monetary policy'],
- newsSources:[...DEFAULT_NEWS_SOURCES],newsGoogleEnabled:false,
- aiProvider:'openai',aiModel:'gpt-4.1-mini',aiModels:{...AI_DEFAULT_MODELS},aiLanguage:'한국어',aiStyle:'핵심 3문장', appearance:'dark',accentTone:'orange',language:'ko',showExcerpts:true,textSize:'normal'
+ newsSources:[...DEFAULT_NEWS_SOURCES],
+ aiProvider:'openai',aiModel:'gpt-4.1-mini',aiModels:{...AI_DEFAULT_MODELS},aiLanguage:'한국어',aiStyle:'핵심 3문장',aiCustomFormat:'', appearance:'dark',accentTone:'orange',language:'ko',showExcerpts:true,showThumbnails:true,textSize:'normal'
 };
 let dbPromise:Promise<SQLite.SQLiteDatabase>|undefined;
 export async function db(){
@@ -35,7 +35,7 @@ export async function db(){
 export async function loadPrefs():Promise<Prefs>{
  const conn=await db();const row=await conn.getFirstAsync<{value:string}>("SELECT value FROM settings WHERE key='prefs'");
  if(!row)return DEFAULT_PREFS;
- try{const parsed=JSON.parse(row.value);const {hideImages:_legacy,...rest}=parsed;const aiProvider=normalizeProvider(rest.aiProvider);const aiModels={...AI_DEFAULT_MODELS,...(rest.aiModels||{})};if(!rest.aiModels&&typeof rest.aiModel==='string')aiModels.openai=rest.aiModel;return {...DEFAULT_PREFS,...rest,readingMode:rest.readingMode==='abstract'?'abstract':'original',aiProvider,aiModels,aiModel:aiModels[aiProvider],language:rest.language==='en'?'en':'ko',channels:{...DEFAULT_PREFS.channels,...rest.channels},feedChannels:{...DEFAULT_PREFS.feedChannels,...rest.feedChannels},newsSources:Array.isArray(rest.newsSources)?rest.newsSources.filter((id:unknown)=>typeof id==='string'&&DEFAULT_NEWS_SOURCES.includes(id)):DEFAULT_PREFS.newsSources,newsGoogleEnabled:rest.newsGoogleEnabled===true};}catch{return DEFAULT_PREFS;}
+ try{const parsed=JSON.parse(row.value);const {hideImages:_legacy,newsGoogleEnabled:_deprecatedNewsSearch,...rest}=parsed;const aiProvider=normalizeProvider(rest.aiProvider);const aiModels={...AI_DEFAULT_MODELS,...(rest.aiModels||{})};if(!rest.aiModels&&typeof rest.aiModel==='string')aiModels.openai=rest.aiModel;return {...DEFAULT_PREFS,...rest,readingMode:rest.readingMode==='abstract'?'abstract':'original',aiProvider,aiModels,aiModel:aiModels[aiProvider],language:rest.language==='en'?'en':'ko',channels:{...DEFAULT_PREFS.channels,...rest.channels},feedChannels:{...DEFAULT_PREFS.feedChannels,...rest.feedChannels},newsSources:Array.isArray(rest.newsSources)?rest.newsSources.filter((id:unknown)=>typeof id==='string'&&DEFAULT_NEWS_SOURCES.includes(id)):DEFAULT_PREFS.newsSources,showThumbnails:rest.showThumbnails!==false,aiCustomFormat:typeof rest.aiCustomFormat==='string'?rest.aiCustomFormat.slice(0,1500):''};}catch{return DEFAULT_PREFS;}
 }
 export async function savePrefs(v:Prefs){const conn=await db();await conn.runAsync("INSERT OR REPLACE INTO settings(key,value) VALUES('prefs',?)",JSON.stringify(v));}
 export async function loadArticles():Promise<Article[]>{const rows=await (await db()).getAllAsync<Article>('SELECT * FROM items ORDER BY date DESC LIMIT 1500');return rows.map(a=>({...a,description:cleanFeedText(a.description||'')}));}

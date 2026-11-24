@@ -4,7 +4,7 @@ import type {Locale} from './i18n';
 
 export type NewsRegion='kr'|'global';
 export type NewsTopic='economy'|'finance';
-export type NewsSection='recent'|'kr'|'global'|'economy'|'finance'|'saved';
+export type NewsSection='recent'|'saved'|string;
 export type NewsSource={
  id:string;nameKo:string;nameEn:string;short:string;region:NewsRegion;
  feeds:{id:NewsTopic;url:string}[];
@@ -98,47 +98,15 @@ export function dedupeNews(items:Article[]):Article[]{
  }
  return [...out.values()];
 }
-export function newsGoogleUrl(keyword:string,locale:Locale):string{
- const ko=locale==='ko'||/[가-힣]/.test(keyword);
- const url=new URL('https://news.google.com/rss/search');
- url.searchParams.set('q',keyword.slice(0,90)+' when:2d');
- url.searchParams.set('hl',ko?'ko':'en-US');
- url.searchParams.set('gl',ko?'KR':'US');
- url.searchParams.set('ceid',ko?'KR:ko':'US:en');
- return url.toString();
-}
-export async function fetchGoogleNews(keywords:string[],locale:Locale):Promise<{items:Article[];errors:string[]}>{
- const seen=new Set<string>(),items:Article[]=[],errors:string[]=[];
- const terms=keywords.map(k=>k.trim()).filter(Boolean).slice(0,4);
- for(const term of terms){
-  const url=newsGoogleUrl(term,locale);
-  try{
-   const fake:Agency={id:'news_google',name:'Google News',short:'Google News',channels:[]};
-   const feed:Channel={id:/금융|금리|주식|증시|finance|stock|market|bank/i.test(term)?'finance':'economy',name:term,url};
-   const found=parseFeed(await fetchXml(url),fake,feed).slice(0,18);
-   for(const a of found){
-    if(!new URL(a.url).hostname.endsWith('news.google.com'))continue;
-    const key=a.title.toLocaleLowerCase().replace(/\s+-\s+[^-]{2,60}$/,'').trim();
-    if(seen.has(key))continue;
-    seen.add(key);
-    items.push({...a,id:'news:google:'+a.url});
-   }
-  }catch(e){errors.push('Google News/'+term+': '+String(e instanceof Error?e.message:e));}
- }
- return {items:newestFirst(items),errors};
-}
-export function filterNews(items:Article[],section:NewsSection,sourceIds:string[],keywords:string[],googleEnabled:boolean,savedIds:string[]=[]):Article[]{
+export function filterNews(items:Article[],section:NewsSection,sourceIds:string[],savedIds:string[]=[],topics:string[]=[]):Article[]{
+ // Bookmarked legacy stories remain available even if their publisher was removed.
  if(section==='saved')return newestFirst(items.filter(a=>savedIds.includes(a.id)));
- const enabled=new Set(sourceIds);
- const terms=keywords.map(k=>k.toLocaleLowerCase().trim()).filter(Boolean);
- return newestFirst(items.filter(a=>{
-  if(a.agency==='news_google'){
-   if(!googleEnabled)return false;
-  }else if(!enabled.has(a.agency.replace(/^news_/,'')))return false;
-  const region=a.agency==='news_google'?(/[가-힣]/.test(a.title)?'kr':'global'):newsSource(a)?.region;
-  if((section==='kr'||section==='global')&&region!==section)return false;
-  if((section==='economy'||section==='finance')&&a.channel!==section)return false;
-  if(terms.length&&!terms.some(k=>(a.title+' '+a.description).toLocaleLowerCase().includes(k)))return false;
+ const selected=new Set(sourceIds);
+ return newestFirst(items.filter(article=>{
+  const sourceId=article.agency.replace(/^news_/,'');
+  if(!selected.has(sourceId))return false;
+  if(section!=='recent'&&section!==sourceId)return false;
+  if(section!=='recent'&&topics.length&&!topics.includes(article.channel))return false;
   return true;
  }));
 }

@@ -10,7 +10,7 @@ import {preparePdfForVision,prepareWebVisuals} from '../lib/vision-source';
 import {requestVision,VISION_SYSTEM} from '../lib/vision-ai';
 import {PdfTextExtractor,type PdfExtracted} from '../ui/pdf-text-extractor';
 import {DEFAULT_PREFS,Prefs,bookmarkIds,getKey,loadArticles,loadNewsArticles,loadPrefs,readSummary,saveArticles,saveNewsArticles,saveKey,savePrefs,setBookmark,writeSummary} from '../lib/storage';
-import {NEWS_SOURCES,dedupeNews,fetchGoogleNews,fetchNewsSource,filterNews,isNewsArticle,newsSourceLabel,type NewsSection} from '../lib/news';
+import {NEWS_SOURCES,dedupeNews,fetchNewsSource,filterNews,isNewsArticle,newsSourceLabel,newsSourceShort,type NewsSection} from '../lib/news';
 import {paletteFor,articleFontSize} from '../ui/palette';
 import {t,agencyLabel,channelLabel,type MessageKey} from '../lib/i18n';
 import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,UnderlineTabs,RoundedFilterTabs,FILTER_OVERLAY_HEIGHT,TITLE_BAR_HEIGHT} from '../ui/parts';
@@ -22,10 +22,11 @@ import {CustomizeSections} from '../ui/customize';
 import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSettings} from '../ui/settings';
 import {getOfflineOriginal,saveOfflineOriginal,findPublicationPdf,offlineFile,type OfflineOriginal} from '../lib/offline-originals';
 import {OriginalReader} from '../ui/original-reader';
-import {NewsSettings} from '../ui/news-settings';
+import {CustomizeNewsSections} from '../ui/customize-news';
+import {resolveSummaryFormat,summaryFormatCacheId,CUSTOM_SUMMARY_FORMAT} from '../lib/summary-format';
 
 type Tab='home'|'news'|'feed'|'menu';
-type Page='main'|'search'|'feedSettings'|'newsSettings'|'sourcesHome'|'sourcesFeed'|'keywords'|'ai'|'preferences'|'about';
+type Page='main'|'search'|'feedSettings'|'sourcesHome'|'sourcesFeed'|'keywords'|'ai'|'preferences'|'about';
 type FeedTab='feed'|'saved';
 const findAgency=(id:string)=>AGENCIES.find(a=>a.id===id);
 const tabItems:{id:Tab;label:string;icon:React.ComponentProps<typeof Feather>['name']}[]=[
@@ -47,9 +48,8 @@ export default function EconBrief(){
  const [newsItems,setNewsItems]=useState<Article[]>([]);
  const [newsLoading,setNewsLoading]=useState(false);
  const [newsErrors,setNewsErrors]=useState<string[]>([]);
- const [newsSyncTime,setNewsSyncTime]=useState('');
  const [newsSection,setNewsSection]=useState<NewsSection>('recent');
- const [newsKeywords,setNewsKeywords]=useState<string[]>([]);
+ const [newsTypes,setNewsTypes]=useState<Record<string,string[]>>({});
  const [saved,setSaved]=useState<string[]>([]);
  const [ready,setReady]=useState(false);
  const [loading,setLoading]=useState(false);
@@ -60,6 +60,8 @@ export default function EconBrief(){
  const [feedTab,setFeedTab]=useState<FeedTab>('feed');
  const [feedKeywords,setFeedKeywords]=useState<string[]>([]);
  const [sheet,setSheet]=useState(false);
+ const [newsSheet,setNewsSheet]=useState(false);
+ const [searchScope,setSearchScope]=useState<'home'|'news'>('home');
  const [search,setSearch]=useState('');
  const [detail,setDetail]=useState<Article|null>(null);
  const [reader,setReader]=useState<{article:Article;original:OfflineOriginal|null;mode:'offline'|'web'|'loading'}|null>(null);
@@ -113,7 +115,7 @@ export default function EconBrief(){
     const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(homeAgency)+direction));
     if(tabs[next]!==homeAgency){setHomeAgency(tabs[next]);expandHeader();}
    }else if(tab==='news'){
-    const tabs:NewsSection[]=['recent','kr','global','economy','finance','saved'];
+    const tabs:NewsSection[]=['recent',...prefs.newsSources,'saved'];
     const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(newsSection)+direction));
     if(tabs[next]!==newsSection){setNewsSection(tabs[next]);expandHeader();}
    }else if(tab==='feed'){
@@ -122,7 +124,7 @@ export default function EconBrief(){
     if(tabs[next]!==feedTab){setFeedTab(tabs[next]);expandHeader();}
    }
   }
- }),[tab,prefs.agencies,prefs.homeOrder,homeAgency,feedTab,newsSection]);
+ }),[tab,prefs.agencies,prefs.homeOrder,prefs.newsSources,homeAgency,feedTab,newsSection]);
  const collapsibleHeader=(node:React.ReactNode)=><Animated.View style={{
   overflow:'hidden',
   height:Animated.multiply(headerMotion,TITLE_BAR_HEIGHT),
@@ -165,14 +167,9 @@ export default function EconBrief(){
      fetched.push(...result.items);failed.push(...result.errors);
     }));
    }
-   if(current.newsGoogleEnabled&&current.keywords.length){
-    const extra=await fetchGoogleNews(current.keywords,current.language);
-    fetched.push(...extra.items);failed.push(...extra.errors);
-   }
    const unique=dedupeNews(fetched);
    if(unique.length)await saveNewsArticles(unique);
    setNewsItems(await loadNewsArticles());
-   setNewsSyncTime(new Date().toLocaleTimeString(current.language==='ko'?'ko-KR':'en-US',{hour:'2-digit',minute:'2-digit'}));
   }catch(e){failed.push('News: '+String(e instanceof Error?e.message:e));}
   finally{setNewsErrors(failed);setNewsLoading(false);}
  },[]);
@@ -191,6 +188,7 @@ export default function EconBrief(){
 
  useEffect(()=>{if(!ready)return;let active=true;setApiKey('');getKey(prefs.aiProvider).then(key=>{if(active)setApiKey(key);}).catch(()=>{});return()=>{active=false;};},[prefs.aiProvider,ready]);
  const navigate=(next:Page)=>{setBackStack(s=>[...s,page]);setPage(next);};
+ const openSearch=(scope:'home'|'news')=>{setSearch('');setSearchScope(scope);navigate('search');};
  const goBack=()=>{
   if(reader){readerRequest.current+=1;setReader(null);return;}
   if(detail){cancelSummary();setDetail(null);return;}
@@ -218,7 +216,7 @@ export default function EconBrief(){
    }
   }catch(e){Alert.alert(tr('saveFailed'),String(e));}
  };
- const fullTextCacheModel=()=>['visual-v2',prefs.aiModel.trim()||AI_DEFAULT_MODELS[prefs.aiProvider],prefs.aiLanguage,prefs.aiStyle].join(':');
+ const fullTextCacheModel=()=>['visual-v2',prefs.aiModel.trim()||AI_DEFAULT_MODELS[prefs.aiProvider],prefs.aiLanguage,summaryFormatCacheId(prefs.aiStyle,prefs.aiCustomFormat)].join(':');
  const openDetail=async(a:Article)=>{
   cancelSummary();preparedSource.current=null;setSourcePreview('');setDetail(a);setSummary('');
   const token=summaryToken.current;
@@ -291,12 +289,19 @@ export default function EconBrief(){
   if(active.length)list=list.filter(a=>scoreArticle(a,active)>0);
   return newestFirst(list);
  },[items,prefs.feedAgencies,prefs.feedChannels,prefs.keywords,feedTab,feedKeywords,saved]);
- const visibleNews=useMemo(()=>filterNews(newsItems,newsSection,prefs.newsSources,newsKeywords,prefs.newsGoogleEnabled,saved),[newsItems,newsSection,prefs.newsSources,prefs.newsGoogleEnabled,newsKeywords,saved]);
+ const visibleNews=useMemo(()=>{
+  const source=NEWS_SOURCES.find(s=>s.id===newsSection);
+  const available=(source?.feeds||[]).map(f=>f.id);
+  const selected=activeFilter(newsTypes[newsSection]||[],available);
+  return filterNews(newsItems,newsSection,prefs.newsSources,saved,selected);
+ },[newsItems,newsSection,prefs.newsSources,newsTypes,saved]);
  const searchItems=useMemo(()=>{
   const word=search.trim().toLocaleLowerCase();
   if(!word)return [];
+  if(searchScope==='news')return newestFirst(newsItems.filter(a=>prefs.newsSources.includes(a.agency.replace(/^news_/,''))&&
+   (a.title+' '+a.description+' '+newsSourceLabel(a,'ko')+' '+newsSourceLabel(a,'en')+' '+newsSourceShort(a)).toLocaleLowerCase().includes(word)));
   return newestFirst(items.filter(a=>(a.title+' '+a.description+' '+findAgency(a.agency)?.name+' '+findAgency(a.agency)?.short).toLocaleLowerCase().includes(word)));
- },[items,search]);
+ },[items,newsItems,prefs.newsSources,search,searchScope]);
  const renderList=(list:Article[],highlightTop=false,overlay?:React.ReactNode)=>(
   <View style={{flex:1}} {...(page==='main'?horizontalResponder.panHandlers:{})}>
   <FlatList keyExtractor={a=>a.id} data={list} style={{flex:1}}
@@ -304,14 +309,14 @@ export default function EconBrief(){
    onScroll={e=>{if(page==='main'&&(tab==='home'||tab==='feed'||tab==='news'))trackScroll(e.nativeEvent.contentOffset.y);}}
    scrollEventThrottle={16}
    contentContainerStyle={{paddingHorizontal:20,paddingBottom:34,paddingTop:overlay?FILTER_OVERLAY_HEIGHT:0}}
-   refreshControl={<RefreshControl refreshing={tab==='news'&&page==='main'?newsLoading:loading} onRefresh={()=>tab==='news'&&page==='main'?refreshNews(prefs):refresh(prefs)} tintColor={p.accent} colors={[p.accent]}/> }
+   refreshControl={<RefreshControl refreshing={tab==='news'&&(page==='main'||page==='search'&&searchScope==='news')?newsLoading:loading} onRefresh={()=>tab==='news'&&(page==='main'||page==='search'&&searchScope==='news')?refreshNews(prefs):refresh(prefs)} tintColor={p.accent} colors={[p.accent]}/> }
    ListEmptyComponent={<View style={{paddingTop:80,alignItems:'center',paddingHorizontal:20}}>
     <Feather name="file-text" size={29} color={p.muted}/>
-    <Text style={{fontSize:17,fontWeight:'700',color:p.text,marginTop:17}}>{tab==='news'&&page==='main'?tr(newsLoading?'loading':'newsEmpty'):tr(loading?'loading':'noItems')}</Text>
-    <Text style={{fontSize:13,textAlign:'center',lineHeight:21,color:p.muted,marginTop:9}}>{tr(tab==='news'&&page==='main'?'newsEmptyHelp':'noItemsHelp')}</Text>
+    <Text style={{fontSize:17,fontWeight:'700',color:p.text,marginTop:17}}>{tab==='news'&&(page==='main'||page==='search'&&searchScope==='news')?tr(newsLoading?'loading':'newsEmpty'):tr(loading?'loading':'noItems')}</Text>
+    <Text style={{fontSize:13,textAlign:'center',lineHeight:21,color:p.muted,marginTop:9}}>{tr(tab==='news'&&(page==='main'||page==='search'&&searchScope==='news')?'newsEmptyHelp':'noItemsHelp')}</Text>
    </View>}
    renderItem={({item,index})=><ArticleRow article={item} p={p} featured={highlightTop&&index<2} bookmarked={saved.includes(item.id)}
-     showExcerpt={prefs.showExcerpts} textSize={prefs.textSize} locale={lang}
+     showExcerpt={prefs.showExcerpts} showThumbnail={prefs.showThumbnails} textSize={prefs.textSize} locale={lang}
      onOpen={()=>void (prefs.readingMode==='abstract'?openDetail(item):openPublication(item))} onBookmark={()=>void toggleSaved(item.id)} onMore={()=>moreOptions(item)}/>}
   />
   {overlay||null}
@@ -357,6 +362,8 @@ export default function EconBrief(){
  const summaryAction=async()=>{
   if(!detail||aiBusy)return;
   if(!apiKey.trim()){Alert.alert(tr('aiKeyNeeded'),tr('aiProviderKeyMissing'));return;}
+  let summaryStyle:string;
+  try{summaryStyle=resolveSummaryFormat(prefs.aiStyle,prefs.aiCustomFormat);}catch{Alert.alert(tr('summaryFormat'),tr('summaryCustomRequired'));return;}
   cancelSummary();
   const token=summaryToken.current;
   const controller=new AbortController();
@@ -368,7 +375,7 @@ export default function EconBrief(){
    if(token!==summaryToken.current)return;
    const goal=tr('aiVisualGoal')+'\n'+
     'Document: '+article.title+'\nInstitution: '+article.agency+
-    '\nLanguage: '+prefs.aiLanguage+'\nStyle: '+prefs.aiStyle+
+    '\nLanguage: '+prefs.aiLanguage+'\nStyle: '+summaryStyle+
     '\nProvide grounded findings, method, economic implications, limitations. Distinguish visible charts and figures from uncertain interpretations. Do not invent statistics.';
    const system=VISION_SYSTEM+' Respond in '+prefs.aiLanguage+'.';
    let body='';
@@ -386,7 +393,7 @@ export default function EconBrief(){
      const source=await loadOriginalText(article,token);
      setAiStatus(tr('aiAnalyzing'));
      const result=await summarizeFullText({
-      provider,key:apiKey,model,language:prefs.aiLanguage,style:prefs.aiStyle,
+      provider,key:apiKey,model,language:prefs.aiLanguage,style:summaryStyle,
       title:article.title,agency:article.agency,source,locale:lang,signal:controller.signal,
       onProgress:s=>{if(token===summaryToken.current)setAiStatus(
        s.stage==='part'?tr('aiChunkProgress',{current:s.current,total:s.total}):tr('aiCombining'));},
@@ -411,7 +418,7 @@ export default function EconBrief(){
      let supportingText=source.text;
      if(supportingText.length>24000){
       const textResult=await summarizeFullText({
-       provider,key:apiKey,model,language:prefs.aiLanguage,style:prefs.aiStyle,
+       provider,key:apiKey,model,language:prefs.aiLanguage,style:summaryStyle,
        title:article.title,agency:article.agency,source,locale:lang,signal:controller.signal,
        onProgress:s=>{if(token===summaryToken.current)setAiStatus(
         s.stage==='part'?tr('aiChunkProgress',{current:s.current,total:s.total}):tr('aiCombining'));},
@@ -427,7 +434,7 @@ export default function EconBrief(){
     }else{
      setAiStatus(tr('aiAnalyzing'));
      const result=await summarizeFullText({
-      provider,key:apiKey,model,language:prefs.aiLanguage,style:prefs.aiStyle,
+      provider,key:apiKey,model,language:prefs.aiLanguage,style:summaryStyle,
       title:article.title,agency:article.agency,source,locale:lang,signal:controller.signal,
       onProgress:s=>{if(token===summaryToken.current)setAiStatus(
        s.stage==='part'?tr('aiChunkProgress',{current:s.current,total:s.total}):tr('aiCombining'));},
@@ -453,7 +460,7 @@ export default function EconBrief(){
   {collapsibleHeader(<>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingLeft:18,paddingRight:9,height:TITLE_BAR_HEIGHT}}>
     <Text style={{fontSize:23,color:p.text,fontWeight:'800',letterSpacing:-0.8}}>Econ<Text style={{color:p.accent}}>Brief</Text></Text>
-    <IconButton name="search" label={tr('search')} p={p} onPress={()=>navigate('search')} size={25}/>
+    <IconButton name="search" label={tr('search')} p={p} onPress={()=>openSearch('home')} size={25}/>
    </View>
   </>)}
   <UnderlineTabs p={p} locale={lang} selected={homeAgency} onSelect={id=>{setHomeAgency(id);expandHeader();}}
@@ -468,21 +475,21 @@ export default function EconBrief(){
  </>;
  const newsScreen=<>
   {collapsibleHeader(<TopBar title={tr('news')} locale={lang} p={p}
-   action={<IconButton name="sliders" label={tr('newsSettings')} p={p} size={24} onPress={()=>navigate('newsSettings')}/>}/>)}
-  <UnderlineTabs p={p} locale={lang} selected={newsSection} onSelect={id=>{setNewsSection(id as NewsSection);expandHeader();}}
-   items={[
-    {id:'recent',label:tr('today')},{id:'kr',label:tr('newsKorean')},{id:'global',label:tr('newsGlobal')},
-    {id:'economy',label:tr('newsEconomy')},{id:'finance',label:tr('newsFinance')},{id:'saved',label:tr('saved')}
-   ]}/>
+   action={<IconButton name="search" label={tr('search')} p={p} size={25} onPress={()=>openSearch('news')}/>}/>)}
+  <UnderlineTabs p={p} locale={lang} selected={newsSection} onSelect={id=>{setNewsSection(id);expandHeader();}}
+   items={[{id:'recent',label:tr('today')},
+    ...prefs.newsSources.map(id=>({id,label:NEWS_SOURCES.find(s=>s.id===id)?.short||id})),
+    {id:'saved',label:tr('saved')}]}
+   plus={()=>setNewsSheet(true)} plusLabel={tr('newsEditSections')}/>
   {newsErrors.length?<Pressable onPress={()=>Alert.alert(tr('sourceError'),newsErrors.join('\n').slice(0,2500))}
    style={{paddingHorizontal:20,paddingVertical:9,backgroundColor:p.accentFaint}}>
    <Text style={{fontSize:12,color:p.accent}}>{tr('newsFailed',{count:newsErrors.length})}</Text>
   </Pressable>:null}
-  {newsSyncTime?<Text style={{fontSize:11,color:p.muted,paddingHorizontal:20,paddingTop:8}}>{tr('newsUpdated',{time:newsSyncTime})}</Text>:null}
   {renderList(visibleNews,newsSection==='recent',
-   newsSection!=='saved'&&prefs.keywords.length?<RoundedFilterTabs p={p} selected={newsKeywords}
-    onToggle={id=>setNewsKeywords(current=>toggleFilter(current,id))}
-    items={prefs.keywords.map(k=>({id:k,label:k}))}/>:null)}
+   NEWS_SOURCES.some(s=>s.id===newsSection&&s.feeds.length>1)?<RoundedFilterTabs p={p}
+    selected={newsTypes[newsSection]||[]}
+    onToggle={id=>setNewsTypes(previous=>({...previous,[newsSection]:toggleFilter(previous[newsSection]||[],id)}))}
+    items={(NEWS_SOURCES.find(s=>s.id===newsSection)?.feeds||[]).map(feed=>({id:feed.id,label:tr(feed.id==='finance'?'newsFinance':'newsEconomy')}))}/>:null)}
  </>;
  const feedScreen=<>
   {collapsibleHeader(<>
@@ -507,7 +514,6 @@ export default function EconBrief(){
    {prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=><ActionRow key={id} p={p} title={agencyLabel(findAgency(id),lang)||id} subtitle={(findAgency(id)?.channels||[]).filter(c=>(prefs.channels[id]||[]).includes(c.id)).map(c=>channelLabel(c,lang)).join(' · ')} onPress={()=>{switchTab('home');setHomeAgency(id);}}/>)}
    <ActionRow title={tr('editSources')} p={p} icon="plus" onPress={()=>setSheet(true)}/>
    <KeyValueLabel p={p} title={tr('management')}/>
-   <ActionRow title={tr('newsSettings')} p={p} icon="globe" subtitle={tr('newsSourceHelp')} onPress={()=>navigate('newsSettings')}/>
    <ActionRow title={tr('feedSettings')} p={p} icon="sliders" subtitle={tr('personalFeedHelp')} onPress={()=>navigate('feedSettings')}/>
    <ActionRow title={tr('homeSourcesAction')} p={p} icon="layers" onPress={()=>navigate('sourcesHome')}/>
    <ActionRow title={tr('preferences')} p={p} icon="settings" subtitle={tr('preferencesHelp')} onPress={()=>navigate('preferences')}/>
@@ -553,20 +559,19 @@ export default function EconBrief(){
   if(detail)return detailScreen;
   if(page==='main')return tab==='home'?homeScreen:tab==='news'?newsScreen:tab==='feed'?feedScreen:menuScreen;
   if(page==='feedSettings')return <FeedSettings prefs={prefs} p={p} onBack={goBack} onOpen={navigate}/>;
-  if(page==='newsSettings')return <NewsSettings prefs={prefs} p={p} onBack={()=>{goBack();void refreshNews(prefs);}} onUpdate={updatePrefs} onKeywords={()=>navigate('keywords')}/>;
   if(page==='sourcesHome'||page==='sourcesFeed')return <SourceSettings prefs={prefs} p={p} onBack={()=>{goBack();void refresh(prefs);}} onUpdate={updatePrefs} feed={page==='sourcesFeed'}/>;
   if(page==='keywords')return <KeywordSettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs}/>;
   if(page==='preferences')return <PreferenceSettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs}/>;
   if(page==='ai')return <AISettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs} apiKey={apiKey} onApiKey={setApiKey}
    saveSecret={async()=>{try{await saveKey(apiKey,prefs.aiProvider);Alert.alert(tr('keySaved'),tr('keySavedHelp'));}catch(e){Alert.alert(tr('saveFailed'),String(e));}}}/>;
   if(page==='search')return <>
-   <TopBar title={tr('search')} locale={lang} p={p} onBack={goBack}/>
+   <TopBar title={searchScope==='news'?tr('news'):tr('search')} locale={lang} p={p} onBack={goBack}/>
    <View style={{flexDirection:'row',alignItems:'center',borderWidth:1,borderColor:p.border,backgroundColor:p.input,borderRadius:10,marginHorizontal:20,marginBottom:12,paddingHorizontal:12}}>
     <Feather name="search" size={20} color={p.muted}/>
-    <TextInput autoFocus placeholder={tr('searchPlaceholder')} placeholderTextColor={p.muted} value={search} onChangeText={setSearch} returnKeyType="search" style={{flex:1,fontSize:16,color:p.text,minHeight:50,marginHorizontal:12}}/>
+    <TextInput autoFocus placeholder={tr(searchScope==='news'?'newsSearchPlaceholder':'searchPlaceholder')} placeholderTextColor={p.muted} value={search} onChangeText={setSearch} returnKeyType="search" style={{flex:1,fontSize:16,color:p.text,minHeight:50,marginHorizontal:12}}/>
     {search?<IconButton name="x" p={p} label={tr('close')} size={19} onPress={()=>setSearch('')}/>:null}
    </View>
-   <Text style={{fontSize:12,color:p.muted,paddingHorizontal:20,paddingVertical:12}}>{search?tr('searchCount',{count:searchItems.length}):tr('searchHint')}</Text>
+   <Text style={{fontSize:12,color:p.muted,paddingHorizontal:20,paddingVertical:12}}>{search?tr('searchCount',{count:searchItems.length}):tr(searchScope==='news'?'newsSearchHint':'searchHint')}</Text>
    {renderList(searchItems)}
   </>;
   return <>
@@ -599,5 +604,8 @@ export default function EconBrief(){
   <CustomizeSections p={p} locale={lang} visible={sheet} selected={prefs.homeOrder.filter(id=>prefs.agencies.includes(id))}
    onChange={order=>{updatePrefs({homeOrder:order,agencies:order});if(homeAgency!=='today'&&!order.includes(homeAgency))setHomeAgency('today');}}
    onClose={()=>{setSheet(false);void refresh(prefs);}}/>
+  <CustomizeNewsSections p={p} locale={lang} visible={newsSheet} selected={prefs.newsSources}
+   onChange={order=>{updatePrefs({newsSources:order});if(newsSection!=='recent'&&newsSection!=='saved'&&!order.includes(newsSection))setNewsSection('recent');}}
+   onClose={()=>{setNewsSheet(false);void refreshNews(prefs);}}/>
  </SafeAreaView></TextScaleProvider>;
 }

@@ -18,13 +18,13 @@ export function dateCaption(date:string,locale:Locale='ko'){
  return new Date(ms).toLocaleDateString(locale==='en'?'en-US':'ko-KR',{year:'numeric',month:'short',day:'numeric'});
 }
 
-export function ArticleRow({article,p,featured=false,bookmarked,showExcerpt,textSize,locale,onOpen,onBookmark,onMore}:{
- article:Article;p:Palette;featured?:boolean;bookmarked:boolean;showExcerpt:boolean;textSize:TextSize;locale:Locale;
+export function ArticleRow({article,p,featured=false,bookmarked,showExcerpt,showThumbnail=true,textSize,locale,onOpen,onBookmark,onMore}:{
+ article:Article;p:Palette;featured?:boolean;bookmarked:boolean;showExcerpt:boolean;showThumbnail?:boolean;textSize:TextSize;locale:Locale;
  onOpen:()=>void;onBookmark:()=>void;onMore:()=>void;
 }){
  const agency=AGENCIES.find(a=>a.id===article.agency);
  const channel=isNewsArticle(article)?t(locale,article.channel==='finance'?'newsFinance':'newsEconomy'):channelLabel(agency?.channels.find(c=>c.id===article.channel),locale)||article.channel;
- const img=article.imageUrl;
+ const img=showThumbnail?article.imageUrl:undefined;
  const titleSize=articleFontSize('normal')+(featured?3:0);
  return <Pressable accessibilityRole="button" onPress={onOpen} style={{paddingTop:featured?23:19,paddingBottom:20,borderBottomWidth:1,borderBottomColor:p.border}}>
  <View style={{flexDirection:'row',gap:14,alignItems:'flex-start'}}>
