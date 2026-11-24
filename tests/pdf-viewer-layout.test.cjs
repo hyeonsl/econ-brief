@@ -11,11 +11,15 @@ const viewer=loadViewer();
 function mockViewer(viewWidth=400,viewHeight=700){
  const html=viewer(4096,'ko',false);
  const js=html.slice(html.lastIndexOf('<script>')+8,html.lastIndexOf('</script>'));
- const elements={};
- for(const id of ['page','status','position','zoomLevel','prev','next','plus','minus','surface']){
-  elements[id]={id,style:{display:id==='page'?'none':'block'},disabled:false,scrollLeft:0,scrollTop:0,clientWidth:viewWidth,clientHeight:viewHeight,textContent:'',onclick:null};
+ const elements={};const touchListeners={};const messages=[];
+ for(const id of ['page','status','position','zoomLevel','prev','next','plus','minus','rotate','surface']){
+  elements[id]={id,style:{display:id==='page'?'none':'block'},disabled:false,scrollLeft:0,scrollTop:0,clientWidth:viewWidth,clientHeight:viewHeight,textContent:'',onclick:null,addEventListener:(event,fn)=>{touchListeners[event]=fn;}};
  }
  const page=elements.page;
+ const surface=elements.surface;
+ surface.getBoundingClientRect=()=>({left:0,top:0});
+ Object.defineProperty(surface,'scrollWidth',{get:()=>Math.max(viewWidth,parseFloat(page.style.width||'0')+16)});
+ Object.defineProperty(surface,'scrollHeight',{get:()=>Math.max(viewHeight,parseFloat(page.style.height||'0')+16)});
  let renderCount=0;
  page.getContext=()=>({});
  const viewportScale=({scale})=>({width:600*scale,height:900*scale});
@@ -27,11 +31,11 @@ function mockViewer(viewWidth=400,viewHeight=700){
  };
  const listeners={};
  const ctx={console,window:{innerWidth:viewWidth,devicePixelRatio:2,
-  ReactNativeWebView:{postMessage:()=>{}},addEventListener:(event,fn)=>{listeners[event]=fn}},
+  ReactNativeWebView:{postMessage:payload=>messages.push(JSON.parse(payload))},addEventListener:(event,fn)=>{listeners[event]=fn}},
   document:{getElementById:id=>elements[id]},pdfjsLib,clearTimeout,setTimeout,
   URL:{createObjectURL:()=> 'blob:mock'},Blob,Math,Uint8Array,JSON,atob,Error,Number,parseFloat};
  vm.runInNewContext(js,ctx,{timeout:1000});
- return {elements,listeners,getRenderCount:()=>renderCount,html};
+ return {elements,listeners,touchListeners,messages,getRenderCount:()=>renderCount,html};
 }
 async function flush(){await new Promise(resolve=>setTimeout(resolve,20));}
 test('Compact PDF tools do not overlay content or consume extra native metadata row',()=>{
@@ -81,6 +85,61 @@ test('PDF only manual landscape button restores portrait on exit; app starts por
  assert.equal(config.expo.orientation,'default');
  assert.match(native,/pdf&&pdfLandscape\?ScreenOrientation\.OrientationLock\.LANDSCAPE_LEFT:ScreenOrientation\.OrientationLock\.PORTRAIT_UP/);
  assert.match(native,/useEffect\(\(\)=>\(\)=>\{orientationRequest\.current\+\+;void ScreenOrientation\.lockAsync\(ScreenOrientation\.OrientationLock\.PORTRAIT_UP\)/);
- assert.match(native,/\{pdf\?<Pressable accessibilityRole="button"/);
+ assert.match(native,/message.type==='rotate'/);
+ assert.doesNotMatch(native,/pdf\?<Pressable accessibilityRole="button"/);
  assert.match(app,/ScreenOrientation\.OrientationLock\.PORTRAIT_UP/);
+});
+
+function simulateTouch(mock,event,touches,changedTouches=touches){
+ const handler=mock.touchListeners[event];
+ assert.equal(typeof handler,'function','Missing '+event+' gesture listener');
+ handler({touches:touches.map(([x,y])=>({clientX:x,clientY:y})),changedTouches:changedTouches.map(([x,y])=>({clientX:x,clientY:y})),preventDefault(){}});
+}
+test('PDF swipe switches pages; drag pans enlarged pages',async()=>{
+ const mock=mockViewer();await flush();
+ simulateTouch(mock,'touchstart',[[290,300]]);
+ simulateTouch(mock,'touchmove',[[90,305]]);
+ simulateTouch(mock,'touchend',[],[[90,305]]);
+ await flush();
+ assert.equal(mock.elements.position.textContent,'2 / 5');
+ mock.elements.plus.onclick();await flush();
+ const originalScroll=mock.elements.surface.scrollLeft;
+ simulateTouch(mock,'touchstart',[[290,250]]);
+ simulateTouch(mock,'touchmove',[[190,250]]);
+ simulateTouch(mock,'touchend',[],[[190,250]]);
+ await flush();
+ assert.ok(mock.elements.surface.scrollLeft>originalScroll);
+ assert.equal(mock.elements.position.textContent,'2 / 5');
+});
+test('PDF two-finger pinch updates zoom and preserves aspect ratio',async()=>{
+ const mock=mockViewer();await flush();
+ simulateTouch(mock,'touchstart',[[120,270],[220,270]]);
+ simulateTouch(mock,'touchmove',[[90,270],[260,270]]);
+ assert.equal(mock.elements.zoomLevel.textContent,'170%');
+ simulateTouch(mock,'touchend',[],[[90,270],[260,270]]);
+ await flush();
+ const width=parseFloat(mock.elements.page.style.width),height=parseFloat(mock.elements.page.style.height);
+ assert.ok(Math.abs(width/height-2/3)<.00001);
+ assert.ok(Math.abs(width-384*1.7)<.001);
+ assert.equal(mock.elements.position.textContent,'1 / 5');
+});
+test('PDF double tap alternates between 200% and fit width',async()=>{
+ const mock=mockViewer();await flush();
+ for(let i=0;i<2;i++){simulateTouch(mock,'touchstart',[[180,320]]);simulateTouch(mock,'touchend',[],[[180,320]]);}
+ await flush();
+ assert.equal(mock.elements.zoomLevel.textContent,'200%');
+ for(let i=0;i<2;i++){simulateTouch(mock,'touchstart',[[180,320]]);simulateTouch(mock,'touchend',[],[[180,320]]);}
+ await flush();
+ assert.equal(mock.elements.zoomLevel.textContent,'100%');
+});
+test('Rotate is next to PDF zoom; website can return directly to cached PDF',async()=>{
+ const mock=mockViewer();await flush();
+ assert.ok(mock.html.indexOf('id="rotate"')>mock.html.indexOf('id="zoomLevel"'));
+ mock.elements.rotate.onclick();
+ assert.ok(mock.messages.some(message=>message.type==='rotate'));
+ const reader=fs.readFileSync(path.join(root,'src/ui/original-reader.tsx'),'utf8');
+ const main=fs.readFileSync(path.join(root,'src/app/index.tsx'),'utf8');
+ assert.match(reader,/mode==='web'&&original\?\.kind==='pdf'/);
+ assert.match(reader,/onOpenPdf/);
+ assert.match(main,/onOpenPdf=\{\(\)=>\{readerRequest\.current\+=1;setReader\(current=>current\?\.original\?\.kind==='pdf'/);
 });

@@ -29,9 +29,9 @@ function encodeBase64(bytes:Uint8Array):string{
  return result.join('');
 }
 type ReaderMode='offline'|'web'|'loading';
-export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb,onOpenAbstract,onBookmark,bookmarked}:{
+export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb,onOpenPdf,onOpenAbstract,onBookmark,bookmarked}:{
  article:Article;original:OfflineOriginal|null;p:Palette;locale:Locale;mode?:ReaderMode;
- onBack:()=>void;onOpenWeb:()=>void;onOpenAbstract:()=>void;onBookmark:()=>void;bookmarked:boolean;
+ onBack:()=>void;onOpenWeb:()=>void;onOpenPdf:()=>void;onOpenAbstract:()=>void;onBookmark:()=>void;bookmarked:boolean;
 }){
  const english=locale==='en';
  const websiteUrl=officialWebpageUrl(article);
@@ -66,6 +66,7 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
   let message:{type?:string;begin?:number;end?:number;pages?:number;message?:string};
   try{message=JSON.parse(event.nativeEvent.data);}catch{return;}
   if(message.type==='loaded')return;
+  if(message.type==='rotate'){setPdfLandscape(value=>!value);return;}
   if(message.type==='error'){setError(String(message.message||'PDF viewer error'));return;}
   if(message.type!=='range'||!original||original.kind!=='pdf')return;
   const begin=message.begin,end=message.end;
@@ -87,10 +88,11 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
      style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Ionicons name={bookmarked?'bookmark':'bookmark-outline'} size={20} color={bookmarked?p.accent:p.text}/></Pressable>
     {mode!=='web'?<Pressable accessibilityRole="button" accessibilityLabel={english?'Open official website':'공식 웹사이트 열기'} onPress={onOpenWeb}
      style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="globe" size={20} color={p.text}/></Pressable>:null}
-    {pdf?<Pressable accessibilityRole="button"
-     accessibilityLabel={english?(pdfLandscape?'Portrait PDF view':'Landscape PDF view'):(pdfLandscape?'PDF 세로 보기':'PDF 가로 보기')}
-     accessibilityState={{selected:pdfLandscape}} onPress={()=>setPdfLandscape(value=>!value)}
-     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="rotate-cw" size={21} color={pdfLandscape?p.accent:p.text}/></Pressable>:null}
+    {mode==='web'&&original?.kind==='pdf'?<Pressable accessibilityRole="button"
+     accessibilityLabel={english?'Return to PDF reader':'PDF 뷰어로 돌아가기'} onPress={onOpenPdf}
+     style={{minWidth:48,height:44,alignItems:'center',justifyContent:'center',gap:0}}>
+     <Feather name="file" size={19} color={p.accent}/><Text style={{fontSize:10,fontWeight:'800',color:p.accent}}>PDF</Text>
+    </Pressable>:null}
    </View>}/>
   {mode==='loading'?<View style={{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:22,gap:15}}>
    <ActivityIndicator size="large" color={p.accent}/>

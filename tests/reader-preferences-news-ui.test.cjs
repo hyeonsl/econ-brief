@@ -42,15 +42,20 @@ test('Thumbnail visibility is global, saved, and passed to all publication rows'
  assert.match(main,/showThumbnail=\{prefs\.showThumbnails\}/);
  assert.match(row,/const img=showThumbnail\?article\.imageUrl:undefined/);
 });
-test('News search, selected publisher tabs, plus sheet and per-publisher types replace news settings',()=>{
+test('News search and grouped Korea/Global tabs offer publisher filters and + editor',()=>{
  const main=read('src/app/index.tsx');
  assert.match(main,/onPress=\{\(\)=>openSearch\('news'\)\}/);
  assert.match(main,/searchScope==='news'/);
  assert.match(main,/newsSourceLabel\(a,'ko'\)/);
- assert.match(main,/prefs\.newsSources\.map\(id=>\(\{id,label:/);
+ assert.match(main, /id:'kr',label:tr\('newsKorean'\)/);
+ assert.match(main, /id:'global',label:tr\('newsGlobal'\)/);
  assert.match(main,/plus=\{\(\)=>setNewsSheet\(true\)\}/);
  assert.match(main,/CustomizeNewsSections/);
- assert.match(main,/newsTypes\[newsSection\]/);
+ assert.match(main,/newsPublisherFilters\[newsSection\]/);
+ assert.match(main,/newsPublishersForRegion\(newsSection,prefs.newsSources\)/);
  assert.doesNotMatch(main,/newsKeywords|newsSyncTime|newsSettings|fetchGoogleNews/);
+ const editor=read('src/ui/customize-news.tsx');
+ assert.match(editor,/\(\['kr','global'\] as NewsRegion\[\]\)\.map/);
+ assert.match(editor,/moveWithinRegion/);
  assert.ok(!fs.existsSync(path.join(root,'src/ui/news-settings.tsx')));
 });

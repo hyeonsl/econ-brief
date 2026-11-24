@@ -4,7 +4,7 @@ import type {Locale} from './i18n';
 
 export type NewsRegion='kr'|'global';
 export type NewsTopic='economy'|'finance';
-export type NewsSection='recent'|'saved'|string;
+export type NewsSection='recent'|'kr'|'global'|'saved';
 export type NewsSource={
  id:string;nameKo:string;nameEn:string;short:string;region:NewsRegion;
  feeds:{id:NewsTopic;url:string}[];
@@ -29,6 +29,9 @@ export const NEWS_SOURCES:NewsSource[]=[
   {id:'economy',url:'https://www.theguardian.com/business/economics/rss'}]}
 ];
 export const DEFAULT_NEWS_SOURCES=NEWS_SOURCES.map(s=>s.id);
+export function newsPublishersForRegion(region:NewsRegion,selected:string[]):NewsSource[]{
+ return selected.map(id=>NEWS_SOURCES.find(s=>s.id===id)).filter((s):s is NewsSource=>!!s&&s.region===region);
+}
 export const newsAgencyId=(id:string)=>'news_'+id;
 export const isNewsArticle=(item:Article)=>item.agency.startsWith('news_');
 export const newsSource=(article:Pick<Article,'agency'>)=>NEWS_SOURCES.find(s=>newsAgencyId(s.id)===article.agency);
@@ -98,15 +101,16 @@ export function dedupeNews(items:Article[]):Article[]{
  }
  return [...out.values()];
 }
-export function filterNews(items:Article[],section:NewsSection,sourceIds:string[],savedIds:string[]=[],topics:string[]=[]):Article[]{
- // Bookmarked legacy stories remain available even if their publisher was removed.
- if(section==='saved')return newestFirst(items.filter(a=>savedIds.includes(a.id)));
- const selected=new Set(sourceIds);
+export function filterNews(items:Article[],section:NewsSection,sourceIds:string[],savedIds:string[]=[],publisherFilter:string[]=[]):Article[]{
+ // Preserve all bookmarked news, including articles from unsubscribed legacy feeds.
+ if(section==='saved')return newestFirst(items.filter(article=>savedIds.includes(article.id)));
+ const enabled=new Set(sourceIds);
+ const selected=new Set(publisherFilter);
  return newestFirst(items.filter(article=>{
-  const sourceId=article.agency.replace(/^news_/,'');
-  if(!selected.has(sourceId))return false;
-  if(section!=='recent'&&section!==sourceId)return false;
-  if(section!=='recent'&&topics.length&&!topics.includes(article.channel))return false;
+  const publisher=newsSource(article);
+  if(!publisher||!enabled.has(publisher.id))return false;
+  if(section!=='recent'&&publisher.region!==section)return false;
+  if(section!=='recent'&&selected.size&&!selected.has(publisher.id))return false;
   return true;
  }));
 }

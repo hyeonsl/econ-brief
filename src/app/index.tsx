@@ -10,7 +10,7 @@ import {preparePdfForVision,prepareWebVisuals} from '../lib/vision-source';
 import {requestVision,VISION_SYSTEM} from '../lib/vision-ai';
 import {PdfTextExtractor,type PdfExtracted} from '../ui/pdf-text-extractor';
 import {DEFAULT_PREFS,Prefs,bookmarkIds,getKey,loadArticles,loadNewsArticles,loadPrefs,readSummary,saveArticles,saveNewsArticles,saveKey,savePrefs,setBookmark,writeSummary} from '../lib/storage';
-import {NEWS_SOURCES,dedupeNews,fetchNewsSource,filterNews,isNewsArticle,newsSourceLabel,newsSourceShort,type NewsSection} from '../lib/news';
+import {NEWS_SOURCES,newsPublishersForRegion,dedupeNews,fetchNewsSource,filterNews,isNewsArticle,newsSourceLabel,newsSourceShort,type NewsSection} from '../lib/news';
 import {paletteFor,articleFontSize} from '../ui/palette';
 import {t,agencyLabel,channelLabel,type MessageKey} from '../lib/i18n';
 import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,UnderlineTabs,RoundedFilterTabs,FILTER_OVERLAY_HEIGHT,TITLE_BAR_HEIGHT} from '../ui/parts';
@@ -49,7 +49,7 @@ export default function EconBrief(){
  const [newsLoading,setNewsLoading]=useState(false);
  const [newsErrors,setNewsErrors]=useState<string[]>([]);
  const [newsSection,setNewsSection]=useState<NewsSection>('recent');
- const [newsTypes,setNewsTypes]=useState<Record<string,string[]>>({});
+ const [newsPublisherFilters,setNewsPublisherFilters]=useState<Record<'kr'|'global',string[]>>({kr:[],global:[]});
  const [saved,setSaved]=useState<string[]>([]);
  const [ready,setReady]=useState(false);
  const [loading,setLoading]=useState(false);
@@ -115,7 +115,7 @@ export default function EconBrief(){
     const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(homeAgency)+direction));
     if(tabs[next]!==homeAgency){setHomeAgency(tabs[next]);expandHeader();}
    }else if(tab==='news'){
-    const tabs:NewsSection[]=['recent',...prefs.newsSources,'saved'];
+    const tabs:NewsSection[]=['recent','kr','global','saved'];
     const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(newsSection)+direction));
     if(tabs[next]!==newsSection){setNewsSection(tabs[next]);expandHeader();}
    }else if(tab==='feed'){
@@ -124,7 +124,7 @@ export default function EconBrief(){
     if(tabs[next]!==feedTab){setFeedTab(tabs[next]);expandHeader();}
    }
   }
- }),[tab,prefs.agencies,prefs.homeOrder,prefs.newsSources,homeAgency,feedTab,newsSection]);
+ }),[tab,prefs.agencies,prefs.homeOrder,homeAgency,feedTab,newsSection]);
  const collapsibleHeader=(node:React.ReactNode)=><Animated.View style={{
   overflow:'hidden',
   height:Animated.multiply(headerMotion,TITLE_BAR_HEIGHT),
@@ -290,11 +290,10 @@ export default function EconBrief(){
   return newestFirst(list);
  },[items,prefs.feedAgencies,prefs.feedChannels,prefs.keywords,feedTab,feedKeywords,saved]);
  const visibleNews=useMemo(()=>{
-  const source=NEWS_SOURCES.find(s=>s.id===newsSection);
-  const available=(source?.feeds||[]).map(f=>f.id);
-  const selected=activeFilter(newsTypes[newsSection]||[],available);
+  const available=(newsSection==='kr'||newsSection==='global'?newsPublishersForRegion(newsSection,prefs.newsSources):[]).map(s=>s.id);
+  const selected=(newsSection==='kr'||newsSection==='global')?activeFilter(newsPublisherFilters[newsSection],available):[];
   return filterNews(newsItems,newsSection,prefs.newsSources,saved,selected);
- },[newsItems,newsSection,prefs.newsSources,newsTypes,saved]);
+ },[newsItems,newsSection,prefs.newsSources,newsPublisherFilters,saved]);
  const searchItems=useMemo(()=>{
   const word=search.trim().toLocaleLowerCase();
   if(!word)return [];
@@ -303,8 +302,8 @@ export default function EconBrief(){
   return newestFirst(items.filter(a=>(a.title+' '+a.description+' '+findAgency(a.agency)?.name+' '+findAgency(a.agency)?.short).toLocaleLowerCase().includes(word)));
  },[items,newsItems,prefs.newsSources,search,searchScope]);
  const renderList=(list:Article[],highlightTop=false,overlay?:React.ReactNode)=>(
-  <View style={{flex:1}} {...(page==='main'?horizontalResponder.panHandlers:{})}>
-  <FlatList keyExtractor={a=>a.id} data={list} style={{flex:1}}
+  <View style={{flex:1}}>
+  <FlatList {...(page==='main'?horizontalResponder.panHandlers:{})} keyExtractor={a=>a.id} data={list} style={{flex:1}}
    showsVerticalScrollIndicator={false}
    onScroll={e=>{if(page==='main'&&(tab==='home'||tab==='feed'||tab==='news'))trackScroll(e.nativeEvent.contentOffset.y);}}
    scrollEventThrottle={16}
@@ -476,20 +475,19 @@ export default function EconBrief(){
  const newsScreen=<>
   {collapsibleHeader(<TopBar title={tr('news')} locale={lang} p={p}
    action={<IconButton name="search" label={tr('search')} p={p} size={25} onPress={()=>openSearch('news')}/>}/>)}
-  <UnderlineTabs p={p} locale={lang} selected={newsSection} onSelect={id=>{setNewsSection(id);expandHeader();}}
-   items={[{id:'recent',label:tr('today')},
-    ...prefs.newsSources.map(id=>({id,label:NEWS_SOURCES.find(s=>s.id===id)?.short||id})),
-    {id:'saved',label:tr('saved')}]}
+  <UnderlineTabs p={p} locale={lang} selected={newsSection} onSelect={id=>{setNewsSection(id as NewsSection);expandHeader();}}
+   items={[{id:'recent',label:tr('today')},{id:'kr',label:tr('newsKorean')},
+    {id:'global',label:tr('newsGlobal')},{id:'saved',label:tr('saved')}]}
    plus={()=>setNewsSheet(true)} plusLabel={tr('newsEditSections')}/>
   {newsErrors.length?<Pressable onPress={()=>Alert.alert(tr('sourceError'),newsErrors.join('\n').slice(0,2500))}
    style={{paddingHorizontal:20,paddingVertical:9,backgroundColor:p.accentFaint}}>
    <Text style={{fontSize:12,color:p.accent}}>{tr('newsFailed',{count:newsErrors.length})}</Text>
   </Pressable>:null}
   {renderList(visibleNews,newsSection==='recent',
-   NEWS_SOURCES.some(s=>s.id===newsSection&&s.feeds.length>1)?<RoundedFilterTabs p={p}
-    selected={newsTypes[newsSection]||[]}
-    onToggle={id=>setNewsTypes(previous=>({...previous,[newsSection]:toggleFilter(previous[newsSection]||[],id)}))}
-    items={(NEWS_SOURCES.find(s=>s.id===newsSection)?.feeds||[]).map(feed=>({id:feed.id,label:tr(feed.id==='finance'?'newsFinance':'newsEconomy')}))}/>:null)}
+   (newsSection==='kr'||newsSection==='global')?<RoundedFilterTabs p={p}
+    selected={newsPublisherFilters[newsSection]}
+    onToggle={id=>setNewsPublisherFilters(previous=>({...previous,[newsSection]:toggleFilter(previous[newsSection],id)}))}
+    items={newsPublishersForRegion(newsSection,prefs.newsSources).map(source=>({id:source.id,label:lang==='ko'?source.nameKo:source.nameEn}))}/>:null)}
  </>;
  const feedScreen=<>
   {collapsibleHeader(<>
@@ -555,7 +553,8 @@ export default function EconBrief(){
   if(reader)return <OriginalReader article={reader.article} original={reader.original} mode={reader.mode} p={p} locale={lang}
     bookmarked={saved.includes(reader.article.id)} onBookmark={()=>void toggleSaved(reader.article.id)}
     onOpenAbstract={()=>{readerRequest.current+=1;setReader(null);void openDetail(reader.article);}}
-    onBack={()=>{readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}/>;
+    onBack={()=>{readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}
+    onOpenPdf={()=>{readerRequest.current+=1;setReader(current=>current?.original?.kind==='pdf'?{...current,mode:'offline'}:current);}}/>;
   if(detail)return detailScreen;
   if(page==='main')return tab==='home'?homeScreen:tab==='news'?newsScreen:tab==='feed'?feedScreen:menuScreen;
   if(page==='feedSettings')return <FeedSettings prefs={prefs} p={p} onBack={goBack} onOpen={navigate}/>;
@@ -605,7 +604,7 @@ export default function EconBrief(){
    onChange={order=>{updatePrefs({homeOrder:order,agencies:order});if(homeAgency!=='today'&&!order.includes(homeAgency))setHomeAgency('today');}}
    onClose={()=>{setSheet(false);void refresh(prefs);}}/>
   <CustomizeNewsSections p={p} locale={lang} visible={newsSheet} selected={prefs.newsSources}
-   onChange={order=>{updatePrefs({newsSources:order});if(newsSection!=='recent'&&newsSection!=='saved'&&!order.includes(newsSection))setNewsSection('recent');}}
+   onChange={order=>{updatePrefs({newsSources:order});}}
    onClose={()=>{setNewsSheet(false);void refreshNews(prefs);}}/>
  </SafeAreaView></TextScaleProvider>;
 }

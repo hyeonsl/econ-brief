@@ -46,19 +46,21 @@ test('Repeated RSS publications deduplicate by canonical URL',()=>{
  const article=news.parseNewsRss(sample('https://www.hankyung.com/economy/article/2026112405555'),src,'economy')[0];
  assert.equal(news.dedupeNews([article,{...article,channel:'finance'}]).length,1);
 });
-test('Recent and selected publisher tabs replace news keyword/region/category top tabs',()=>{
+test('Recent, domestic and global news group publishers and allow per-region publisher filters',()=>{
  const a={agency:'news_yna',channel:'economy',id:'x',title:'Inflation report',description:'Monetary policy',date:'2026-11-24',url:'https://www.yna.co.kr/a'};
  const b={agency:'news_cnbc',channel:'finance',id:'y',title:'Stocks climb',description:'Markets rally',date:'2026-11-24',url:'https://www.cnbc.com/b'};
  const c={agency:'news_hankyung',channel:'finance',id:'z',title:'Stock trading',description:'Markets',date:'2026-11-24',url:'https://www.hankyung.com/z'};
  const items=[a,b,c];
  assert.deepEqual(news.filterNews(items,'recent',['yna','cnbc','hankyung']).map(x=>x.id).sort(),['x','y','z']);
- assert.deepEqual(news.filterNews(items,'yna',['yna','cnbc']).map(x=>x.id),['x']);
- assert.deepEqual(news.filterNews(items,'cnbc',['yna','cnbc']).map(x=>x.id),['y']);
- assert.deepEqual(news.filterNews(items,'hankyung',['yna','cnbc']).map(x=>x.id),[]);
+ assert.deepEqual(news.filterNews(items,'kr',['yna','cnbc','hankyung']).map(x=>x.id).sort(),['x','z']);
+ assert.deepEqual(news.filterNews(items,'global',['yna','cnbc','hankyung']).map(x=>x.id),['y']);
+ assert.deepEqual(news.filterNews(items,'kr',['yna','cnbc','hankyung'],[],['hankyung']).map(x=>x.id),['z']);
+ assert.deepEqual(news.filterNews(items,'kr',['yna','cnbc','hankyung'],[],['cnbc']).map(x=>x.id),[]);
+ assert.deepEqual(news.filterNews(items,'global',['yna','cnbc','hankyung'],[],['cnbc']).map(x=>x.id),['y']);
  assert.deepEqual(news.filterNews(items,'recent',['yna']).map(x=>x.id),['x']);
  assert.deepEqual(news.filterNews(items,'saved',[],['y']).map(x=>x.id),['y']);
- assert.deepEqual(news.filterNews(items,'hankyung',['hankyung'],[],['finance']).map(x=>x.id),['z']);
- assert.deepEqual(news.filterNews(items,'hankyung',['hankyung'],[],['economy']).map(x=>x.id),[]);
+ assert.deepEqual(news.newsPublishersForRegion('kr',['cnbc','hankyung','yna']).map(x=>x.id),['hankyung','yna']);
+ assert.deepEqual(news.newsPublishersForRegion('global',['cnbc','hankyung','bbc']).map(x=>x.id),['cnbc','bbc']);
 });
 test('Google keyword RSS is removed from news discovery and filtering',()=>{
  assert.equal(typeof news.fetchGoogleNews,'undefined');
