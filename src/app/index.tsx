@@ -17,6 +17,7 @@ import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,U
 import {ArticleRow,dateCaption} from '../ui/article-row';
 import {Text,TextInput,TextScaleProvider} from '../ui/scaled-text';
 import {Ionicons} from '@expo/vector-icons';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import {CustomizeSections} from '../ui/customize';
 import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSettings} from '../ui/settings';
 import {getOfflineOriginal,saveOfflineOriginal,findPublicationPdf,offlineFile,type OfflineOriginal} from '../lib/offline-originals';
@@ -33,6 +34,7 @@ const feedTabItems:{id:FeedTab;label:string}[]=[
  {id:'feed',label:'Feed'},{id:'saved',label:'Saved'}];
 
 export default function EconBrief(){
+ useEffect(()=>{void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(()=>{});},[]);
  const systemDark=useColorScheme()==='dark';
  const [prefs,setPrefs]=useState<Prefs>(DEFAULT_PREFS);
  const lang=prefs.language;

@@ -8,6 +8,7 @@ import type {AndroidWebViewProps} from 'react-native-webview/lib/WebViewTypes';
 const WebView=NativeWebView as unknown as React.ForwardRefExoticComponent<AndroidWebViewProps & React.RefAttributes<{injectJavaScript:(script:string)=>void}>>;
 import {Feather,Ionicons} from '@expo/vector-icons';
 import {FileMode} from 'expo-file-system';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import type {Article} from '../lib/sources';
 import type {OfflineOriginal} from '../lib/offline-originals';
 import {offlineFile} from '../lib/offline-originals';
@@ -38,11 +39,22 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
  const [text,setText]=useState('');
  const [loading,setLoading]=useState(false);
  const [error,setError]=useState('');
- const [pages,setPages]=useState(0);
+ const [pdfLandscape,setPdfLandscape]=useState(false);
+ const orientationRequest=useRef(0);
  const pdf=mode==='offline'&&original?.kind==='pdf';
- const html=useMemo(()=>pdf&&original?pdfViewerHtml(original.size,locale,p.dark):'',[pdf,original?.filename,original?.size,locale,p.dark]);
  useEffect(()=>{
-  setError('');setPages(0);
+  const request=++orientationRequest.current;
+  const lock=pdf&&pdfLandscape?ScreenOrientation.OrientationLock.LANDSCAPE_LEFT:ScreenOrientation.OrientationLock.PORTRAIT_UP;
+  void ScreenOrientation.lockAsync(lock).catch(e=>{
+   if(orientationRequest.current===request)setError((locale==='en'?'Could not change PDF orientation: ':'PDF 화면 방향을 변경하지 못했습니다: ')+String(e));
+  });
+ },[pdf,pdfLandscape,locale]);
+ useEffect(()=>{if(!pdf)setPdfLandscape(false);},[pdf]);
+ useEffect(()=>()=>{orientationRequest.current++;void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(()=>{});},[]);
+ const html=useMemo(()=>pdf&&original?pdfViewerHtml(original.size,locale,p.dark):'',[pdf,original?.filename,original?.size,locale,p.dark]);
+ const pdfSource=useMemo(()=>({html}),[html]);
+ useEffect(()=>{
+  setError('');
   if(mode==='offline'&&original?.kind==='page'){
    let active=true;setLoading(true);
    offlineFile(original).text().then(content=>{if(active)setText(content);}).catch(e=>{if(active)setError(String(e));}).finally(()=>{if(active)setLoading(false);});
@@ -53,7 +65,7 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
  const handlePdfMessage=useCallback(async(event:WebViewMessageEvent)=>{
   let message:{type?:string;begin?:number;end?:number;pages?:number;message?:string};
   try{message=JSON.parse(event.nativeEvent.data);}catch{return;}
-  if(message.type==='loaded'){setPages(Number(message.pages)||0);return;}
+  if(message.type==='loaded')return;
   if(message.type==='error'){setError(String(message.message||'PDF viewer error'));return;}
   if(message.type!=='range'||!original||original.kind!=='pdf')return;
   const begin=message.begin,end=message.end;
@@ -67,7 +79,7 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
  },[original?.filename,original?.size]);
  const webAllowed=(url:string)=>url==='about:blank'||url.startsWith('https://');
  return <View style={{flex:1,backgroundColor:p.background}}>
-  <TopBar title={english?'Original document':'원문 읽기'} p={p} onBack={onBack} locale={locale}
+  <TopBar title={pdf?'PDF':english?'Original document':'원문 읽기'} p={p} onBack={onBack} locale={locale}
    action={<View style={{flexDirection:'row',alignItems:'center'}}>
     <Pressable accessibilityRole="button" accessibilityLabel={english?'Read abstract and AI summary':'초록 및 AI 요약 보기'} onPress={onOpenAbstract}
      style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="file-text" size={19} color={p.text}/></Pressable>
@@ -75,6 +87,10 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
      style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Ionicons name={bookmarked?'bookmark':'bookmark-outline'} size={20} color={bookmarked?p.accent:p.text}/></Pressable>
     {mode!=='web'?<Pressable accessibilityRole="button" accessibilityLabel={english?'Open official website':'공식 웹사이트 열기'} onPress={onOpenWeb}
      style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="globe" size={20} color={p.text}/></Pressable>:null}
+    {pdf?<Pressable accessibilityRole="button"
+     accessibilityLabel={english?(pdfLandscape?'Portrait PDF view':'Landscape PDF view'):(pdfLandscape?'PDF 세로 보기':'PDF 가로 보기')}
+     accessibilityState={{selected:pdfLandscape}} onPress={()=>setPdfLandscape(value=>!value)}
+     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Feather name="rotate-cw" size={21} color={pdfLandscape?p.accent:p.text}/></Pressable>:null}
    </View>}/>
   {mode==='loading'?<View style={{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:22,gap:15}}>
    <ActivityIndicator size="large" color={p.accent}/>
@@ -88,8 +104,7 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
     onError={event=>setError(event.nativeEvent.description)} onHttpError={event=>setError('HTTP '+event.nativeEvent.statusCode)}
     javaScriptEnabled={true} style={{flex:1,backgroundColor:p.background}}/>:null}
   </View>:pdf&&original?<View style={{flex:1}}>
-   {pages>0?<Text style={{fontSize:11,color:p.muted,paddingHorizontal:12,paddingVertical:5}}>{english?'Saved PDF · ':'저장된 PDF · '}{pages}{english?' pages':'페이지'} · {(original.size/1024/1024).toFixed(1)} MB</Text>:null}
-   <WebView ref={pdfRef} source={{html}} javaScriptEnabled domStorageEnabled originWhitelist={['*']}
+    <WebView ref={pdfRef} source={pdfSource} javaScriptEnabled domStorageEnabled originWhitelist={['*']}
     onShouldStartLoadWithRequest={request=>request.url.startsWith('about:')||request.url.startsWith('blob:')||request.url.startsWith('data:')}
     onMessage={handlePdfMessage} onError={event=>setError(event.nativeEvent.description)}
     style={{flex:1,backgroundColor:p.background}} mixedContentMode="never" allowFileAccess={false}/>
