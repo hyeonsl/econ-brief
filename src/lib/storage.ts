@@ -4,10 +4,11 @@ import type { Article } from './sources';
 import { cleanFeedText } from './sources';
 import type { AccentTone } from '../ui/palette';
 import type { Locale } from './i18n';
+import {DEFAULT_NEWS_SOURCES} from './news';
 import {AI_DEFAULT_MODELS,normalizeProvider,type AIProvider} from './ai';
 
 export type ReadingMode='abstract'|'original';
-export type Prefs={ readingMode:ReadingMode; agencies:string[]; homeOrder:string[]; channels:Record<string,string[]>; feedAgencies:string[]; feedChannels:Record<string,string[]>; keywords:string[]; aiProvider:AIProvider; aiModel:string; aiModels:Record<AIProvider,string>; aiLanguage:string; aiStyle:string; appearance:'light'|'system'|'dark'; accentTone:AccentTone; language:Locale; showExcerpts:boolean; textSize:'normal'|'large'|'extra' };
+export type Prefs={ readingMode:ReadingMode; agencies:string[]; homeOrder:string[]; channels:Record<string,string[]>; feedAgencies:string[]; feedChannels:Record<string,string[]>; keywords:string[]; aiProvider:AIProvider; aiModel:string; aiModels:Record<AIProvider,string>; aiLanguage:string; aiStyle:string; appearance:'light'|'system'|'dark'; accentTone:AccentTone; language:Locale; showExcerpts:boolean; textSize:'normal'|'large'|'extra'; newsSources:string[]; newsGoogleEnabled:boolean };
 export const DEFAULT_PREFS:Prefs={
  agencies:['bok','bis','fed','ecb'],homeOrder:['bok','bis','fed','ecb'],
  readingMode:'original',
@@ -15,6 +16,7 @@ export const DEFAULT_PREFS:Prefs={
  feedAgencies:['bok','bis','fed','ecb'],
  feedChannels:{worldbank:['working','country','development'],bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin'],boc:['working','notes','discussion','outlook'],rba:['research','bulletin','stability','outlook'],snb:['research','reports','quarterly']},
  keywords:['인플레이션','통화정책','inflation','monetary policy'],
+ newsSources:[...DEFAULT_NEWS_SOURCES],newsGoogleEnabled:false,
  aiProvider:'openai',aiModel:'gpt-4.1-mini',aiModels:{...AI_DEFAULT_MODELS},aiLanguage:'한국어',aiStyle:'핵심 3문장', appearance:'dark',accentTone:'orange',language:'ko',showExcerpts:true,textSize:'normal'
 };
 let dbPromise:Promise<SQLite.SQLiteDatabase>|undefined;
@@ -26,19 +28,32 @@ export async function db(){
   if(!columns.some(col=>col.name==='imageUrl'))await conn.execAsync('ALTER TABLE items ADD COLUMN imageUrl TEXT;');
   if(!columns.some(col=>col.name==='pdfUrl'))await conn.execAsync('ALTER TABLE items ADD COLUMN pdfUrl TEXT;');
   await conn.execAsync('CREATE TABLE IF NOT EXISTS offline_documents (article_id TEXT PRIMARY KEY, kind TEXT NOT NULL, filename TEXT NOT NULL, source_url TEXT NOT NULL, saved_at TEXT NOT NULL, byte_size INTEGER NOT NULL);');
+  await conn.execAsync('CREATE TABLE IF NOT EXISTS news_items (id TEXT PRIMARY KEY,agency TEXT,channel TEXT,title TEXT,description TEXT,url TEXT,date TEXT,author TEXT,imageUrl TEXT,pdfUrl TEXT); CREATE INDEX IF NOT EXISTS idx_news_date ON news_items(date DESC);');
   return conn;
  })();return dbPromise;
 }
 export async function loadPrefs():Promise<Prefs>{
  const conn=await db();const row=await conn.getFirstAsync<{value:string}>("SELECT value FROM settings WHERE key='prefs'");
  if(!row)return DEFAULT_PREFS;
- try{const parsed=JSON.parse(row.value);const {hideImages:_legacy,...rest}=parsed;const aiProvider=normalizeProvider(rest.aiProvider);const aiModels={...AI_DEFAULT_MODELS,...(rest.aiModels||{})};if(!rest.aiModels&&typeof rest.aiModel==='string')aiModels.openai=rest.aiModel;return {...DEFAULT_PREFS,...rest,readingMode:rest.readingMode==='abstract'?'abstract':'original',aiProvider,aiModels,aiModel:aiModels[aiProvider],language:rest.language==='en'?'en':'ko',channels:{...DEFAULT_PREFS.channels,...rest.channels},feedChannels:{...DEFAULT_PREFS.feedChannels,...rest.feedChannels}};}catch{return DEFAULT_PREFS;}
+ try{const parsed=JSON.parse(row.value);const {hideImages:_legacy,...rest}=parsed;const aiProvider=normalizeProvider(rest.aiProvider);const aiModels={...AI_DEFAULT_MODELS,...(rest.aiModels||{})};if(!rest.aiModels&&typeof rest.aiModel==='string')aiModels.openai=rest.aiModel;return {...DEFAULT_PREFS,...rest,readingMode:rest.readingMode==='abstract'?'abstract':'original',aiProvider,aiModels,aiModel:aiModels[aiProvider],language:rest.language==='en'?'en':'ko',channels:{...DEFAULT_PREFS.channels,...rest.channels},feedChannels:{...DEFAULT_PREFS.feedChannels,...rest.feedChannels},newsSources:Array.isArray(rest.newsSources)?rest.newsSources.filter((id:unknown)=>typeof id==='string'&&DEFAULT_NEWS_SOURCES.includes(id)):DEFAULT_PREFS.newsSources,newsGoogleEnabled:rest.newsGoogleEnabled===true};}catch{return DEFAULT_PREFS;}
 }
 export async function savePrefs(v:Prefs){const conn=await db();await conn.runAsync("INSERT OR REPLACE INTO settings(key,value) VALUES('prefs',?)",JSON.stringify(v));}
 export async function loadArticles():Promise<Article[]>{const rows=await (await db()).getAllAsync<Article>('SELECT * FROM items ORDER BY date DESC LIMIT 1500');return rows.map(a=>({...a,description:cleanFeedText(a.description||'')}));}
 export async function saveArticles(items:Article[]){
  const conn=await db();
  await conn.withTransactionAsync(async()=>{for(const a of items) await conn.runAsync('INSERT OR REPLACE INTO items(id,agency,channel,title,description,url,date,author,imageUrl,pdfUrl) VALUES(?,?,?,?,?,?,?,?,?,?)',a.id,a.agency,a.channel,a.title,a.description,a.url,a.date,a.author,a.imageUrl||null,a.pdfUrl||null);});
+}
+export async function loadNewsArticles():Promise<Article[]>{
+ const rows=await (await db()).getAllAsync<Article>('SELECT * FROM news_items WHERE id IN (SELECT id FROM news_items ORDER BY date DESC LIMIT 1200) OR id IN (SELECT id FROM bookmarks) ORDER BY date DESC LIMIT 1600');
+ return rows.map(a=>({...a,description:cleanFeedText(a.description||'')}));
+}
+export async function saveNewsArticles(items:Article[]){
+ if(!items.length)return;
+ const conn=await db();
+ await conn.withTransactionAsync(async()=>{
+  for(const a of items)await conn.runAsync('INSERT OR REPLACE INTO news_items(id,agency,channel,title,description,url,date,author,imageUrl,pdfUrl) VALUES(?,?,?,?,?,?,?,?,?,?)',a.id,a.agency,a.channel,a.title,a.description,a.url,a.date,a.author,a.imageUrl||null,a.pdfUrl||null);
+  await conn.runAsync('DELETE FROM news_items WHERE id NOT IN (SELECT id FROM news_items ORDER BY date DESC LIMIT 1200) AND id NOT IN (SELECT id FROM bookmarks)');
+ });
 }
 export async function bookmarkIds(){const rows=await (await db()).getAllAsync<{id:string}>('SELECT id FROM bookmarks');return rows.map(x=>x.id);}
 export async function setBookmark(id:string,enabled:boolean){const conn=await db();if(enabled)await conn.runAsync('INSERT OR IGNORE INTO bookmarks(id) VALUES(?)',id);else await conn.runAsync('DELETE FROM bookmarks WHERE id=?',id);}

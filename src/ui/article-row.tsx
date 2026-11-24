@@ -3,6 +3,7 @@ import {Image,Pressable,View} from 'react-native';
 import {Text} from './scaled-text';
 import {Feather,Ionicons} from '@expo/vector-icons';
 import {AGENCIES,Article,formatAbstractForReading} from '../lib/sources';
+import {isNewsArticle,newsSourceShort} from '../lib/news';
 import {channelLabel,t,type Locale} from '../lib/i18n';
 import type {Palette,TextSize} from './palette';
 import {articleFontSize} from './palette';
@@ -22,20 +23,20 @@ export function ArticleRow({article,p,featured=false,bookmarked,showExcerpt,text
  onOpen:()=>void;onBookmark:()=>void;onMore:()=>void;
 }){
  const agency=AGENCIES.find(a=>a.id===article.agency);
- const channel=channelLabel(agency?.channels.find(c=>c.id===article.channel),locale)||article.channel;
+ const channel=isNewsArticle(article)?t(locale,article.channel==='finance'?'newsFinance':'newsEconomy'):channelLabel(agency?.channels.find(c=>c.id===article.channel),locale)||article.channel;
  const img=article.imageUrl;
  const titleSize=articleFontSize('normal')+(featured?3:0);
  return <Pressable accessibilityRole="button" onPress={onOpen} style={{paddingTop:featured?23:19,paddingBottom:20,borderBottomWidth:1,borderBottomColor:p.border}}>
  <View style={{flexDirection:'row',gap:14,alignItems:'flex-start'}}>
  <View style={{flex:1}}>
  <Text style={{fontSize:titleSize,lineHeight:titleSize*1.39,fontWeight:'800',letterSpacing:-0.38,color:p.text}} numberOfLines={featured?4:3}>{article.title}</Text>
- {showExcerpt?<Text numberOfLines={featured?4:3} style={{fontSize:13.5,color:p.muted,lineHeight:21,marginTop:8}}>{article.description?.trim()?formatAbstractForReading(article.description):t(locale,'noFeedExcerpt')}</Text>:null}
+ {showExcerpt?<Text numberOfLines={featured?4:3} style={{fontSize:13.5,color:p.muted,lineHeight:21,marginTop:8}}>{article.description?.trim()?formatAbstractForReading(article.description):t(locale,isNewsArticle(article)?'newsNoExcerpt':'noFeedExcerpt')}</Text>:null}
  </View>
  {img?<Image source={{uri:img}} resizeMode="cover" style={{width:featured?128:112,height:featured?94:84,borderRadius:5,backgroundColor:p.panel}}/>:null}
  </View>
  <View style={{flexDirection:'row',alignItems:'center',gap:6,marginTop:15}}>
  <Text numberOfLines={1} style={{fontSize:12,color:p.muted,flex:1}}>
- <Text style={{color:p.accent,fontWeight:'700'}}>{agency?.short||article.agency}</Text>{'  ·  '+channel+'  ·  '+dateCaption(article.date,locale)}
+ <Text style={{color:p.accent,fontWeight:'700'}}>{agency?.short||(isNewsArticle(article)?newsSourceShort(article):article.agency)}</Text>{'  ·  '+channel+'  ·  '+dateCaption(article.date,locale)}
  </Text>
  <Pressable onPress={e=>{e.stopPropagation();onBookmark();}} hitSlop={8} accessibilityRole="button" accessibilityLabel={t(locale,bookmarked?'cancelSave':'bookmark')} style={{paddingHorizontal:6,paddingVertical:5}}><Ionicons name={bookmarked?'bookmark':'bookmark-outline'} color={bookmarked?p.accent:p.muted} size={18}/></Pressable>
  <Pressable onPress={e=>{e.stopPropagation();onMore();}} hitSlop={8} accessibilityRole="button" accessibilityLabel={t(locale,'itemMenu')} style={{paddingHorizontal:7,paddingVertical:5}}><Feather name="more-horizontal" color={p.muted} size={20}/></Pressable>

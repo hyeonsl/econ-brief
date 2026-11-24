@@ -1,5 +1,18 @@
 export type Locale='ko'|'en';
 const messages={
+ news:['뉴스','News'], newsSettings:['뉴스 구독 설정','News sources'], newsSources:['언론사 선택','Choose publishers'],
+ newsSourceHelp:['선택한 언론사의 무료 공개 RSS 제목·발췌만 수집합니다. 원문은 언론사 사이트에서 읽습니다.','Fetch headlines and excerpts from public RSS feeds. Read full articles on publishers’ websites.'],
+ newsKorean:['국내','Korea'], newsGlobal:['해외','Global'], newsEconomy:['경제','Economy'], newsFinance:['금융','Finance'],
+ newsSearchExtras:['선택적 뉴스 검색','Optional news search'],
+ newsGoogleHelp:['공식 보장 API가 아닌 검색 RSS입니다. 관심 키워드 최대 4개를 검색하며 일부 연결이 실패할 수 있습니다. 기본 꺼짐.','Unofficial search RSS for up to 4 interest keywords. Availability is not guaranteed; off by default.'],
+ newsRightsTitle:['뉴스 이용 안내','News content and rights'],
+ newsRightsHelp:['기사 원문·이미지는 각 언론사에 귀속됩니다. 일부 유료 또는 제한된 페이지는 열리지 않을 수 있습니다. AI 해설은 사용자가 별도로 요청할 때만 시도합니다.','Articles and images belong to their publishers. Some paid or restricted pages may be inaccessible. AI analysis is only attempted when you explicitly request it.'],
+ newsNoExcerpt:['피드에 요약문이 없습니다. 원문에서 확인하세요.','No excerpt in RSS; read the article on its publisher site.'],
+ newsEmpty:['일치하는 뉴스가 없습니다.','No matching news articles.'],
+ newsEmptyHelp:['언론사와 필터를 확인하거나 아래로 당겨 새로고침하세요.','Check selected publishers or filters, or pull down to refresh.'],
+ newsFailed:['뉴스 피드 {count}개에 연결하지 못했습니다 · 자세히','{count} news feeds failed · Details'],
+ newsKeywordsHelp:['관심 키워드를 눌러 뉴스를 필터링하세요. 선택하지 않으면 모두 표시됩니다.','Tap interest keywords to filter stories. With none selected, show all.'],
+ newsUpdated:['최근 수집 {time}','Updated {time}'],
  home:['홈','Home'], feed:['피드','Feed'], menu:['메뉴','Menu'], today:['Recent','Recent'], following:['구독','Following'], saved:['저장','Saved'],
  all:['전체','All'], allKeywords:['모든 키워드','All keywords'], search:['자료 검색','Search research'], searchPlaceholder:['제목·초록·기관 검색','Search title, abstract or institution'],
  searchHint:['저장된 자료에서 검색합니다.','Search locally cached publications.'], searchCount:['{count}개 결과','{count} results'],

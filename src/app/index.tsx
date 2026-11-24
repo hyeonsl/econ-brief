@@ -9,7 +9,8 @@ import {summarizeFullText,type FullTextSource} from '../lib/fulltext-summary';
 import {preparePdfForVision,prepareWebVisuals} from '../lib/vision-source';
 import {requestVision,VISION_SYSTEM} from '../lib/vision-ai';
 import {PdfTextExtractor,type PdfExtracted} from '../ui/pdf-text-extractor';
-import {DEFAULT_PREFS,Prefs,bookmarkIds,getKey,loadArticles,loadPrefs,readSummary,saveArticles,saveKey,savePrefs,setBookmark,writeSummary} from '../lib/storage';
+import {DEFAULT_PREFS,Prefs,bookmarkIds,getKey,loadArticles,loadNewsArticles,loadPrefs,readSummary,saveArticles,saveNewsArticles,saveKey,savePrefs,setBookmark,writeSummary} from '../lib/storage';
+import {NEWS_SOURCES,dedupeNews,fetchGoogleNews,fetchNewsSource,filterNews,isNewsArticle,newsSourceLabel,type NewsSection} from '../lib/news';
 import {paletteFor,articleFontSize} from '../ui/palette';
 import {t,agencyLabel,channelLabel,type MessageKey} from '../lib/i18n';
 import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,UnderlineTabs,RoundedFilterTabs,FILTER_OVERLAY_HEIGHT,TITLE_BAR_HEIGHT} from '../ui/parts';
@@ -20,13 +21,14 @@ import {CustomizeSections} from '../ui/customize';
 import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSettings} from '../ui/settings';
 import {getOfflineOriginal,saveOfflineOriginal,findPublicationPdf,offlineFile,type OfflineOriginal} from '../lib/offline-originals';
 import {OriginalReader} from '../ui/original-reader';
+import {NewsSettings} from '../ui/news-settings';
 
-type Tab='home'|'feed'|'menu';
-type Page='main'|'search'|'feedSettings'|'sourcesHome'|'sourcesFeed'|'keywords'|'ai'|'preferences'|'about';
+type Tab='home'|'news'|'feed'|'menu';
+type Page='main'|'search'|'feedSettings'|'newsSettings'|'sourcesHome'|'sourcesFeed'|'keywords'|'ai'|'preferences'|'about';
 type FeedTab='feed'|'saved';
 const findAgency=(id:string)=>AGENCIES.find(a=>a.id===id);
 const tabItems:{id:Tab;label:string;icon:React.ComponentProps<typeof Feather>['name']}[]=[
- {id:'home',label:'Home',icon:'home'},{id:'feed',label:'Feed',icon:'file-text'},{id:'menu',label:'Menu',icon:'menu'}];
+ {id:'home',label:'Home',icon:'home'},{id:'news',label:'News',icon:'globe'},{id:'feed',label:'Feed',icon:'file-text'},{id:'menu',label:'Menu',icon:'menu'}];
 const feedTabItems:{id:FeedTab;label:string}[]=[
  {id:'feed',label:'Feed'},{id:'saved',label:'Saved'}];
 
@@ -40,6 +42,12 @@ export default function EconBrief(){
  const [page,setPage]=useState<Page>('main');
  const [backStack,setBackStack]=useState<Page[]>([]);
  const [items,setItems]=useState<Article[]>([]);
+ const [newsItems,setNewsItems]=useState<Article[]>([]);
+ const [newsLoading,setNewsLoading]=useState(false);
+ const [newsErrors,setNewsErrors]=useState<string[]>([]);
+ const [newsSyncTime,setNewsSyncTime]=useState('');
+ const [newsSection,setNewsSection]=useState<NewsSection>('recent');
+ const [newsKeywords,setNewsKeywords]=useState<string[]>([]);
  const [saved,setSaved]=useState<string[]>([]);
  const [ready,setReady]=useState(false);
  const [loading,setLoading]=useState(false);
@@ -102,13 +110,17 @@ export default function EconBrief(){
     const tabs=['today',...prefs.homeOrder.filter(id=>prefs.agencies.includes(id))];
     const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(homeAgency)+direction));
     if(tabs[next]!==homeAgency){setHomeAgency(tabs[next]);expandHeader();}
+   }else if(tab==='news'){
+    const tabs:NewsSection[]=['recent','kr','global','economy','finance','saved'];
+    const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(newsSection)+direction));
+    if(tabs[next]!==newsSection){setNewsSection(tabs[next]);expandHeader();}
    }else if(tab==='feed'){
     const tabs:FeedTab[]=['feed','saved'];
     const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(feedTab)+direction));
     if(tabs[next]!==feedTab){setFeedTab(tabs[next]);expandHeader();}
    }
   }
- }),[tab,prefs.agencies,prefs.homeOrder,homeAgency,feedTab]);
+ }),[tab,prefs.agencies,prefs.homeOrder,homeAgency,feedTab,newsSection]);
  const collapsibleHeader=(node:React.ReactNode)=><Animated.View style={{
   overflow:'hidden',
   height:Animated.multiply(headerMotion,TITLE_BAR_HEIGHT),
@@ -140,17 +152,40 @@ export default function EconBrief(){
   }catch(e){failed.push(t(current.language,'saveFailed')+': '+String(e));}
   finally{setErrors(failed);setLoading(false);}
  },[]);
+ const refreshNews=useCallback(async(current:Prefs)=>{
+  const sources=NEWS_SOURCES.filter(src=>current.newsSources.includes(src.id));
+  setNewsLoading(true);
+  const fetched:Article[]=[],failed:string[]=[];
+  try{
+   for(let i=0;i<sources.length;i+=3){
+    await Promise.all(sources.slice(i,i+3).map(async source=>{
+     const result=await fetchNewsSource(source);
+     fetched.push(...result.items);failed.push(...result.errors);
+    }));
+   }
+   if(current.newsGoogleEnabled&&current.keywords.length){
+    const extra=await fetchGoogleNews(current.keywords,current.language);
+    fetched.push(...extra.items);failed.push(...extra.errors);
+   }
+   const unique=dedupeNews(fetched);
+   if(unique.length)await saveNewsArticles(unique);
+   setNewsItems(await loadNewsArticles());
+   setNewsSyncTime(new Date().toLocaleTimeString(current.language==='ko'?'ko-KR':'en-US',{hour:'2-digit',minute:'2-digit'}));
+  }catch(e){failed.push('News: '+String(e instanceof Error?e.message:e));}
+  finally{setNewsErrors(failed);setNewsLoading(false);}
+ },[]);
  useEffect(()=>{let valid=true;(async()=>{
   try{
    const initial=await loadPrefs();
    const cached=await loadArticles();
+   const newsCached=await loadNewsArticles();
    const marked=await bookmarkIds();
    const secret=await getKey(initial.aiProvider);
    if(!valid)return;
-   setPrefs(initial);setItems(cached);setSaved(marked);setApiKey(secret);setReady(true);
-   await refresh(initial);
+   setPrefs(initial);setItems(cached);setNewsItems(newsCached);setSaved(marked);setApiKey(secret);setReady(true);
+   await Promise.all([refresh(initial),refreshNews(initial)]);
   }catch(e){if(valid){setErrors([String(e)]);setReady(true);}}
- })();return()=>{valid=false;};},[refresh]);
+ })();return()=>{valid=false;};},[refresh,refreshNews]);
 
  useEffect(()=>{if(!ready)return;let active=true;setApiKey('');getKey(prefs.aiProvider).then(key=>{if(active)setApiKey(key);}).catch(()=>{});return()=>{active=false;};},[prefs.aiProvider,ready]);
  const navigate=(next:Page)=>{setBackStack(s=>[...s,page]);setPage(next);};
@@ -176,7 +211,7 @@ export default function EconBrief(){
    await setBookmark(id,next);
    setSaved(prev=>next?[...new Set([...prev,id])]:prev.filter(x=>x!==id));
    if(next){
-    const article=items.find(a=>a.id===id);
+    const article=items.find(a=>a.id===id)||newsItems.find(a=>a.id===id);
     if(article)void ensureOriginal(article).catch(e=>Alert.alert(tr('originalError'),tr('bookmarkWithoutOriginal')+'\n'+String(e instanceof Error?e.message:e)));
    }
   }catch(e){Alert.alert(tr('saveFailed'),String(e));}
@@ -192,7 +227,12 @@ export default function EconBrief(){
  };
  const openPublication=async(a:Article)=>{
   const token=++readerRequest.current;
-  cancelSummary();setReader({article:a,original:null,mode:'loading'});
+  cancelSummary();
+  if(isNewsArticle(a)){
+   setDetail(null);setReader({article:a,original:null,mode:'web'});
+   return;
+  }
+  setReader({article:a,original:null,mode:'loading'});
   setDetail(null);
   let cached:OfflineOriginal|null=null;
   try{
@@ -249,6 +289,7 @@ export default function EconBrief(){
   if(active.length)list=list.filter(a=>scoreArticle(a,active)>0);
   return newestFirst(list);
  },[items,prefs.feedAgencies,prefs.feedChannels,prefs.keywords,feedTab,feedKeywords,saved]);
+ const visibleNews=useMemo(()=>filterNews(newsItems,newsSection,prefs.newsSources,newsKeywords,prefs.newsGoogleEnabled,saved),[newsItems,newsSection,prefs.newsSources,prefs.newsGoogleEnabled,newsKeywords,saved]);
  const searchItems=useMemo(()=>{
   const word=search.trim().toLocaleLowerCase();
   if(!word)return [];
@@ -258,14 +299,14 @@ export default function EconBrief(){
   <View style={{flex:1}} {...(page==='main'?horizontalResponder.panHandlers:{})}>
   <FlatList keyExtractor={a=>a.id} data={list} style={{flex:1}}
    showsVerticalScrollIndicator={false}
-   onScroll={e=>{if(page==='main'&&(tab==='home'||tab==='feed'))trackScroll(e.nativeEvent.contentOffset.y);}}
+   onScroll={e=>{if(page==='main'&&(tab==='home'||tab==='feed'||tab==='news'))trackScroll(e.nativeEvent.contentOffset.y);}}
    scrollEventThrottle={16}
    contentContainerStyle={{paddingHorizontal:20,paddingBottom:34,paddingTop:overlay?FILTER_OVERLAY_HEIGHT:0}}
-   refreshControl={<RefreshControl refreshing={loading} onRefresh={()=>refresh(prefs)} tintColor={p.accent} colors={[p.accent]}/>}
+   refreshControl={<RefreshControl refreshing={tab==='news'&&page==='main'?newsLoading:loading} onRefresh={()=>tab==='news'&&page==='main'?refreshNews(prefs):refresh(prefs)} tintColor={p.accent} colors={[p.accent]}/> }
    ListEmptyComponent={<View style={{paddingTop:80,alignItems:'center',paddingHorizontal:20}}>
     <Feather name="file-text" size={29} color={p.muted}/>
-    <Text style={{fontSize:17,fontWeight:'700',color:p.text,marginTop:17}}>{tr(loading?'loading':'noItems')}</Text>
-    <Text style={{fontSize:13,textAlign:'center',lineHeight:21,color:p.muted,marginTop:9}}>{tr('noItemsHelp')}</Text>
+    <Text style={{fontSize:17,fontWeight:'700',color:p.text,marginTop:17}}>{tab==='news'&&page==='main'?tr(newsLoading?'loading':'newsEmpty'):tr(loading?'loading':'noItems')}</Text>
+    <Text style={{fontSize:13,textAlign:'center',lineHeight:21,color:p.muted,marginTop:9}}>{tr(tab==='news'&&page==='main'?'newsEmptyHelp':'noItemsHelp')}</Text>
    </View>}
    renderItem={({item,index})=><ArticleRow article={item} p={p} featured={highlightTop&&index<2} bookmarked={saved.includes(item.id)}
      showExcerpt={prefs.showExcerpts} textSize={prefs.textSize} locale={lang}
@@ -423,6 +464,24 @@ export default function EconBrief(){
     items={(findAgency(homeAgency)?.channels||[]).filter(c=>(prefs.channels[homeAgency]||[]).includes(c.id))
      .map(c=>({id:c.id,label:channelLabel(c,lang)}))}/>:null)}
  </>;
+ const newsScreen=<>
+  {collapsibleHeader(<TopBar title={tr('news')} locale={lang} p={p}
+   action={<IconButton name="sliders" label={tr('newsSettings')} p={p} size={24} onPress={()=>navigate('newsSettings')}/>}/>)}
+  <UnderlineTabs p={p} locale={lang} selected={newsSection} onSelect={id=>{setNewsSection(id as NewsSection);expandHeader();}}
+   items={[
+    {id:'recent',label:tr('today')},{id:'kr',label:tr('newsKorean')},{id:'global',label:tr('newsGlobal')},
+    {id:'economy',label:tr('newsEconomy')},{id:'finance',label:tr('newsFinance')},{id:'saved',label:tr('saved')}
+   ]}/>
+  {newsErrors.length?<Pressable onPress={()=>Alert.alert(tr('sourceError'),newsErrors.join('\n').slice(0,2500))}
+   style={{paddingHorizontal:20,paddingVertical:9,backgroundColor:p.accentFaint}}>
+   <Text style={{fontSize:12,color:p.accent}}>{tr('newsFailed',{count:newsErrors.length})}</Text>
+  </Pressable>:null}
+  {newsSyncTime?<Text style={{fontSize:11,color:p.muted,paddingHorizontal:20,paddingTop:8}}>{tr('newsUpdated',{time:newsSyncTime})}</Text>:null}
+  {renderList(visibleNews,newsSection==='recent',
+   newsSection!=='saved'&&prefs.keywords.length?<RoundedFilterTabs p={p} selected={newsKeywords}
+    onToggle={id=>setNewsKeywords(current=>toggleFilter(current,id))}
+    items={prefs.keywords.map(k=>({id:k,label:k}))}/>:null)}
+ </>;
  const feedScreen=<>
   {collapsibleHeader(<>
    <TopBar title={tr('myFeed')} locale={lang} p={p} action={<IconButton name="sliders" label={tr('feedSettings')} p={p} size={25} onPress={()=>navigate('feedSettings')}/>}/>
@@ -446,6 +505,7 @@ export default function EconBrief(){
    {prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=><ActionRow key={id} p={p} title={agencyLabel(findAgency(id),lang)||id} subtitle={(findAgency(id)?.channels||[]).filter(c=>(prefs.channels[id]||[]).includes(c.id)).map(c=>channelLabel(c,lang)).join(' · ')} onPress={()=>{switchTab('home');setHomeAgency(id);}}/>)}
    <ActionRow title={tr('editSources')} p={p} icon="plus" onPress={()=>setSheet(true)}/>
    <KeyValueLabel p={p} title={tr('management')}/>
+   <ActionRow title={tr('newsSettings')} p={p} icon="globe" subtitle={tr('newsSourceHelp')} onPress={()=>navigate('newsSettings')}/>
    <ActionRow title={tr('feedSettings')} p={p} icon="sliders" subtitle={tr('personalFeedHelp')} onPress={()=>navigate('feedSettings')}/>
    <ActionRow title={tr('homeSourcesAction')} p={p} icon="layers" onPress={()=>navigate('sourcesHome')}/>
    <ActionRow title={tr('preferences')} p={p} icon="settings" subtitle={tr('preferencesHelp')} onPress={()=>navigate('preferences')}/>
@@ -459,7 +519,7 @@ export default function EconBrief(){
    action={<Pressable accessibilityRole="button" accessibilityLabel={tr(saved.includes(detail.id)?'cancelSave':'bookmark')} onPress={()=>void toggleSaved(detail.id)} style={{padding:10}}><Ionicons name={saved.includes(detail.id)?'bookmark':'bookmark-outline'} size={23} color={saved.includes(detail.id)?p.accent:p.text}/></Pressable>}/>
   <ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:50}}>
    <Text style={{fontSize:13,fontWeight:'800',color:p.accent,marginTop:20}}>
-    {agencyLabel(findAgency(detail.agency),lang)} · {channelLabel(findAgency(detail.agency)?.channels.find(c=>c.id===detail.channel),lang)}
+    {isNewsArticle(detail)?newsSourceLabel(detail,lang):agencyLabel(findAgency(detail.agency),lang)} · {isNewsArticle(detail)?tr(detail.channel==='finance'?'newsFinance':'newsEconomy'):channelLabel(findAgency(detail.agency)?.channels.find(c=>c.id===detail.channel),lang)}
    </Text>
    <Text style={{fontWeight:'800',color:p.text,letterSpacing:-0.5,fontSize:articleFontSize('normal')+7,lineHeight:(articleFontSize('normal')+7)*1.4,marginTop:13}}>{detail.title}</Text>
    <Text style={{color:p.muted,fontSize:12,marginTop:16,marginBottom:22}}>{dateCaption(detail.date,lang)}{detail.author?' · '+detail.author:''}</Text>
@@ -489,8 +549,9 @@ export default function EconBrief(){
     onOpenAbstract={()=>{readerRequest.current+=1;setReader(null);void openDetail(reader.article);}}
     onBack={()=>{readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}/>;
   if(detail)return detailScreen;
-  if(page==='main')return tab==='home'?homeScreen:tab==='feed'?feedScreen:menuScreen;
+  if(page==='main')return tab==='home'?homeScreen:tab==='news'?newsScreen:tab==='feed'?feedScreen:menuScreen;
   if(page==='feedSettings')return <FeedSettings prefs={prefs} p={p} onBack={goBack} onOpen={navigate}/>;
+  if(page==='newsSettings')return <NewsSettings prefs={prefs} p={p} onBack={()=>{goBack();void refreshNews(prefs);}} onUpdate={updatePrefs} onKeywords={()=>navigate('keywords')}/>;
   if(page==='sourcesHome'||page==='sourcesFeed')return <SourceSettings prefs={prefs} p={p} onBack={()=>{goBack();void refresh(prefs);}} onUpdate={updatePrefs} feed={page==='sourcesFeed'}/>;
   if(page==='keywords')return <KeywordSettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs}/>;
   if(page==='preferences')return <PreferenceSettings prefs={prefs} p={p} onBack={goBack} onUpdate={updatePrefs}/>;
