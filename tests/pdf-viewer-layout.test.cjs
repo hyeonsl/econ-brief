@@ -17,7 +17,7 @@ function mockViewer(viewWidth=400,viewHeight=700){
  }
  const page=elements.page;
  const surface=elements.surface;
- surface.getBoundingClientRect=()=>({left:0,top:0});
+ surface.getBoundingClientRect=()=>({left:0,top:0,right:viewWidth,width:viewWidth});
  Object.defineProperty(surface,'scrollWidth',{get:()=>Math.max(viewWidth,parseFloat(page.style.width||'0')+16)});
  Object.defineProperty(surface,'scrollHeight',{get:()=>Math.max(viewHeight,parseFloat(page.style.height||'0')+16)});
  let renderCount=0;
@@ -83,7 +83,10 @@ test('PDF only manual landscape button restores portrait on exit; app starts por
  const app=fs.readFileSync(path.join(root,'src/app/index.tsx'),'utf8');
  const config=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8'));
  assert.equal(config.expo.orientation,'default');
- assert.match(native,/pdf&&pdfLandscape\?ScreenOrientation\.OrientationLock\.LANDSCAPE_LEFT:ScreenOrientation\.OrientationLock\.PORTRAIT_UP/);
+ assert.match(native,/const lock=pdf\?PDF_ORIENTATION_CYCLE\[pdfRotation\]:ScreenOrientation\.OrientationLock\.PORTRAIT_UP/);
+ assert.match(native,/ScreenOrientation\.OrientationLock\.PORTRAIT_DOWN/);
+ assert.match(native,/ScreenOrientation\.OrientationLock\.LANDSCAPE_RIGHT/);
+ assert.match(native,/setPdfRotation\(value=>\(value\+1\)%PDF_ORIENTATION_CYCLE\.length\)/);
  assert.match(native,/useEffect\(\(\)=>\(\)=>\{orientationRequest\.current\+\+;void ScreenOrientation\.lockAsync\(ScreenOrientation\.OrientationLock\.PORTRAIT_UP\)/);
  assert.match(native,/message.type==='rotate'/);
  assert.doesNotMatch(native,/pdf\?<Pressable accessibilityRole="button"/);
@@ -142,4 +145,60 @@ test('Rotate is next to PDF zoom; website can return directly to cached PDF',asy
  assert.match(reader,/mode==='web'&&original\?\.kind==='pdf'/);
  assert.match(reader,/onOpenPdf/);
  assert.match(main,/onOpenPdf=\{\(\)=>\{readerRequest\.current\+=1;setReader\(current=>current\?\.original\?\.kind==='pdf'/);
+});
+
+test('Quick swipe changes PDF page even while zoomed, preserving regular drag panning',async()=>{
+ const mock=mockViewer();await flush();
+ mock.elements.plus.onclick();await flush();
+ simulateTouch(mock,'touchstart',[[330,320]]);
+ simulateTouch(mock,'touchmove',[[145,322]]);
+ simulateTouch(mock,'touchend',[],[[145,322]]);
+ await flush();
+ assert.equal(mock.elements.position.textContent,'2 / 5');
+ assert.equal(mock.elements.zoomLevel.textContent,'130%');
+});
+test('E-book edge taps navigate at 100% and when enlarged',async()=>{
+ const mock=mockViewer();await flush();
+ simulateTouch(mock,'touchstart',[[391,350]]);
+ simulateTouch(mock,'touchend',[],[[391,350]]);
+ await flush();
+ assert.equal(mock.elements.position.textContent,'2 / 5');
+ mock.elements.plus.onclick();await flush();
+ simulateTouch(mock,'touchstart',[[7,350]]);
+ simulateTouch(mock,'touchend',[],[[7,350]]);
+ await flush();
+ assert.equal(mock.elements.position.textContent,'1 / 5');
+ assert.equal(mock.elements.zoomLevel.textContent,'130%');
+});
+
+test('PDF toolbar shares WebView dimensions, button borders and centered zoom percentage',()=>{
+ const html=viewer(4096,'en',false,{border:'#DAE3EB',text:'#24292D',muted:'#69747A'});
+ const toolbar=html.match(/<div id="tools">([\s\S]*?)<\/div>/)?.[1];
+ assert.ok(toolbar,'Toolbar must exist');
+ const ids=['prev','position','next','minus','zoomLevel','plus','rotate'];
+ let last=-1;
+ for(const id of ids){
+  const index=toolbar.indexOf('id="'+id+'"');
+  assert.ok(index>last,'PDF control order: '+id);
+  last=index;
+ }
+ assert.match(html,/#tools\{[^}]*height:40px/);
+ assert.match(html,/border-bottom:1px solid #DAE3EB/);
+ assert.match(html,/button\{[^}]*border:1px solid #DAE3EB/);
+ assert.match(html,/button\{[^}]*border-radius:6px/);
+ assert.match(html,/button\{[^}]*font-size:14px/);
+ assert.match(html,/button\{[^}]*height:32px/);
+ assert.match(html,/#zoomLevel\{[^}]*font-size:12px/);
+ assert.match(toolbar,/id="zoomLevel"[^>]*aria-label="Reset PDF zoom to 100%"/);
+ assert.match(toolbar,/id="prev"[^>]*><svg/);
+ assert.match(toolbar,/id="next"[^>]*><svg/);
+ assert.match(toolbar,/id="rotate"[^>]*><svg/);
+});
+test('PDF percentage resets zoom to 100% just like WebView text percentage',async()=>{
+ const mock=mockViewer();await flush();
+ mock.elements.plus.onclick();await flush();
+ assert.equal(mock.elements.zoomLevel.textContent,'130%');
+ mock.elements.zoomLevel.onclick();await flush();
+ assert.equal(mock.elements.zoomLevel.textContent,'100%');
+ assert.equal(mock.elements.page.style.width,'384px');
 });

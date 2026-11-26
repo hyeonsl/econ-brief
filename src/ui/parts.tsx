@@ -1,4 +1,4 @@
-import React from 'react';
+import React,{useEffect,useRef} from 'react';
 import {ScrollView,Pressable,View,StyleSheet} from 'react-native';
 import {Text} from './scaled-text';
 import {Feather} from '@expo/vector-icons';
@@ -22,9 +22,17 @@ export function TopBar({title,p,onBack,action,subtitle,locale='ko'}: {title:stri
 export function UnderlineTabs({items,selected,onSelect,p,plus,plusLabel,small=false,locale='ko'}:{
  items:{id:string;label:string}[];selected:string;onSelect:(id:string)=>void;p:Palette;plus?:()=>void;plusLabel?:string;small?:boolean;locale?:Locale;
 }){
+ const strip=useRef<React.ComponentRef<typeof ScrollView>>(null);
+ const offsets=useRef<Record<string,number>>({});
+ // Keep the selected tab visible when it changes by swiping the page below.
+ useEffect(()=>{
+  const x=offsets.current[selected];
+  if(x!==undefined)strip.current?.scrollTo({x:Math.max(0,x-48),animated:true});
+ },[selected]);
  return <View style={{flexDirection:'row',alignItems:'center'}}> 
- <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingLeft:17,paddingRight:plus?0:10}}>
- {items.map(t=><Pressable accessibilityRole="tab" accessibilityState={{selected:selected===t.id}} key={t.id} onPress={()=>onSelect(t.id)} style={{marginRight:26,paddingHorizontal:2,paddingTop:small?10:15,paddingBottom:13,borderBottomWidth:3,borderBottomColor:selected===t.id?p.accent:'transparent'}}><Text style={{fontSize:small?14:17,fontWeight:selected===t.id?'800':'700',color:selected===t.id?p.accent:p.text}}>{t.label}</Text></Pressable>)}
+ <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingLeft:17,paddingRight:plus?0:10}}>
+ {items.map(t=><Pressable accessibilityRole="tab" accessibilityState={{selected:selected===t.id}} key={t.id} onPress={()=>onSelect(t.id)}
+  onLayout={e=>{offsets.current[t.id]=e.nativeEvent.layout.x;}} style={{marginRight:26,paddingHorizontal:2,paddingTop:small?10:15,paddingBottom:13,borderBottomWidth:3,borderBottomColor:selected===t.id?p.accent:'transparent'}}><Text style={{fontSize:small?14:17,fontWeight:selected===t.id?'800':'700',color:selected===t.id?p.accent:p.text}}>{t.label}</Text></Pressable>)}
  </ScrollView>
  {plus?<Pressable onPress={plus} accessibilityRole="button" accessibilityLabel={plusLabel||t(locale,'editSources')} style={{height:49,width:51,alignItems:'center',justifyContent:'center',}}><Feather name="plus" size={24} color={p.text}/></Pressable>:null}
  </View>;
@@ -45,17 +53,17 @@ export function KeyValueLabel({title,description,p}: {title:string;description?:
  return <View style={{paddingTop:18,paddingBottom:13}}><Text style={{fontSize:15,fontWeight:'700',color:p.text}}>{title}</Text>{description?<Text style={{fontSize:13,color:p.muted,lineHeight:20,marginTop:6}}>{description}</Text>:null}</View>;
 }
 
-export const FILTER_OVERLAY_HEIGHT=58;
+export const FILTER_OVERLAY_HEIGHT=46;
 export function RoundedFilterTabs({items,selected,onToggle,p}:{
  items:{id:string;label:string}[];selected:string[];onToggle:(id:string)=>void;p:Palette;
 }){
  if(!items.length)return null;
  return <View pointerEvents="box-none" style={{position:'absolute',top:0,left:0,right:0,zIndex:9,backgroundColor:'transparent'}}>
- <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{backgroundColor:'transparent'}} contentContainerStyle={{paddingHorizontal:16,paddingVertical:9,alignItems:'center',backgroundColor:'transparent'}}>
+ <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{backgroundColor:'transparent'}} contentContainerStyle={{paddingHorizontal:16,paddingTop:8,paddingBottom:4,alignItems:'center',backgroundColor:'transparent'}}>
  {items.map(item=>{
   const chosen=selected.includes(item.id);
   return <Pressable key={item.id} accessibilityRole="checkbox" accessibilityState={{checked:chosen}} onPress={()=>onToggle(item.id)}
-   style={{paddingHorizontal:15,paddingVertical:9,marginRight:8,borderWidth:1,borderRadius:22,borderColor:chosen?p.accent:p.border,backgroundColor:chosen?p.accentFaint:p.surface}}>
+   style={{paddingHorizontal:13,paddingVertical:7,marginRight:8,borderWidth:1,borderRadius:22,borderColor:chosen?p.accent:p.border,backgroundColor:chosen?p.accentFaint:p.surface}}>
    <Text style={{fontSize:13,fontWeight:'700',color:chosen?p.accent:p.text}}>{item.label}</Text>
   </Pressable>;
  })}

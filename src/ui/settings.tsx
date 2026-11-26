@@ -10,6 +10,7 @@ import type {Palette,Appearance,TextSize} from './palette';
 import {ACCENT_OPTIONS} from './palette';
 import {ActionRow,ChoiceChip,Divider,KeyValueLabel,TopBar} from './parts';
 import {PRESET_SUMMARY_FORMATS,CUSTOM_SUMMARY_FORMAT,MAX_CUSTOM_SUMMARY_LENGTH} from '../lib/summary-format';
+import {WEB_TEXT_ZOOM_PRESETS} from '../lib/web-text-zoom';
 
 const pad={paddingHorizontal:20,paddingBottom:52};
 const field=(p:Palette)=>({borderRadius:9,borderColor:p.border,borderWidth:1,backgroundColor:p.input,color:p.text,paddingHorizontal:15,minHeight:48,fontSize:15} as const);
@@ -146,6 +147,11 @@ export function PreferenceSettings({prefs,p,onBack,onUpdate}: {prefs:Prefs;p:Pal
  <KeyValueLabel title={t(lang,'titleSize')} description={t(lang,'titleSizeHelp')} p={p}/>
  <View style={{flexDirection:'row',marginBottom:26}}>
  {sizes.map(x=><ChoiceChip key={x.value} label={t(lang,x.key)} chosen={prefs.textSize===x.value} p={p} onPress={()=>onUpdate({textSize:x.value})}/>)}
+ </View>
+ <Divider p={p}/>
+ <KeyValueLabel title={t(lang,'webTextSize')} description={t(lang,'webTextSizeHelp')} p={p}/>
+ <View style={{flexDirection:'row',flexWrap:'wrap',marginBottom:18}}>
+ {WEB_TEXT_ZOOM_PRESETS.map(zoom=><ChoiceChip key={zoom} label={zoom+'%'} chosen={prefs.webTextZoom===zoom} p={p} onPress={()=>onUpdate({webTextZoom:zoom})}/>)}
  </View>
  <Divider p={p}/>
  <KeyValueLabel title={t(lang,'offline')} description={t(lang,'offlineHelp')} p={p}/>

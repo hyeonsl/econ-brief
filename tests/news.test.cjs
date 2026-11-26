@@ -54,11 +54,12 @@ test('Recent, domestic and global news group publishers and allow per-region pub
  assert.deepEqual(news.filterNews(items,'recent',['yna','cnbc','hankyung']).map(x=>x.id).sort(),['x','y','z']);
  assert.deepEqual(news.filterNews(items,'kr',['yna','cnbc','hankyung']).map(x=>x.id).sort(),['x','z']);
  assert.deepEqual(news.filterNews(items,'global',['yna','cnbc','hankyung']).map(x=>x.id),['y']);
- assert.deepEqual(news.filterNews(items,'kr',['yna','cnbc','hankyung'],[],['hankyung']).map(x=>x.id),['z']);
- assert.deepEqual(news.filterNews(items,'kr',['yna','cnbc','hankyung'],[],['cnbc']).map(x=>x.id),[]);
- assert.deepEqual(news.filterNews(items,'global',['yna','cnbc','hankyung'],[],['cnbc']).map(x=>x.id),['y']);
+ assert.deepEqual(news.filterNews(items,'kr',['yna','cnbc','hankyung'],['hankyung']).map(x=>x.id),['z']);
+ assert.deepEqual(news.filterNews(items,'kr',['yna','cnbc','hankyung'],['cnbc']).map(x=>x.id),[]);
+ assert.deepEqual(news.filterNews(items,'global',['yna','cnbc','hankyung'],['cnbc']).map(x=>x.id),['y']);
  assert.deepEqual(news.filterNews(items,'recent',['yna']).map(x=>x.id),['x']);
- assert.deepEqual(news.filterNews(items,'saved',[],['y']).map(x=>x.id),['y']);
+ // News has no Saved tab any more; bookmarks are listed in Feed > Saved.
+ assert.deepEqual([...news.NEWS_SECTIONS],['recent','kr','global']);
  assert.deepEqual(news.newsPublishersForRegion('kr',['cnbc','hankyung','yna']).map(x=>x.id),['hankyung','yna']);
  assert.deepEqual(news.newsPublishersForRegion('global',['cnbc','hankyung','bbc']).map(x=>x.id),['cnbc','bbc']);
 });
@@ -67,7 +68,14 @@ test('Google keyword RSS is removed from news discovery and filtering',()=>{
  assert.equal(typeof news.newsGoogleUrl,'undefined');
  const prior={agency:'news_google',channel:'economy',id:'g',title:'Keyword result',description:'',date:'2026-11-24'};
  assert.deepEqual(news.filterNews([prior],'recent',['yna']),[]);
- assert.deepEqual(news.filterNews([prior],'saved',[],['g']).map(x=>x.id),['g']);
+});
+test('Feed > Saved merges research and news bookmarks, including unsubscribed legacy news',()=>{
+ const filters=load('src/lib/filters.ts');
+ const research=[{id:'r1',date:'2026-11-20'},{id:'r2',date:'2026-11-25'}];
+ const newsItems=[{id:'g',agency:'news_google',date:'2026-11-24'},{id:'n1',date:'2026-11-26'},{id:'n2',date:'2026-11-21'}];
+ assert.deepEqual(filters.savedArticles([research,newsItems],new Set(['r2','g','n1'])).map(x=>x.id),['n1','r2','g']);
+ assert.deepEqual(filters.savedArticles([research,research],['r1']).map(x=>x.id),['r1']);
+ assert.deepEqual(filters.savedArticles([research,newsItems],[]),[]);
 });
 test('Existing research agencies retain separate IDs from news publishers',()=>{
  for(const id of news.DEFAULT_NEWS_SOURCES)assert.ok(!sources.AGENCIES.some(a=>a.id===news.newsAgencyId(id)));

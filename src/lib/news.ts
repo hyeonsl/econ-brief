@@ -4,7 +4,9 @@ import type {Locale} from './i18n';
 
 export type NewsRegion='kr'|'global';
 export type NewsTopic='economy'|'finance';
-export type NewsSection='recent'|'kr'|'global'|'saved';
+// Bookmarked news is shown in Feed > Saved together with research publications.
+export type NewsSection='recent'|'kr'|'global';
+export const NEWS_SECTIONS:readonly NewsSection[]=['recent','kr','global'];
 export type NewsSource={
  id:string;nameKo:string;nameEn:string;short:string;region:NewsRegion;
  feeds:{id:NewsTopic;url:string}[];
@@ -101,9 +103,7 @@ export function dedupeNews(items:Article[]):Article[]{
  }
  return [...out.values()];
 }
-export function filterNews(items:Article[],section:NewsSection,sourceIds:string[],savedIds:string[]=[],publisherFilter:string[]=[]):Article[]{
- // Preserve all bookmarked news, including articles from unsubscribed legacy feeds.
- if(section==='saved')return newestFirst(items.filter(article=>savedIds.includes(article.id)));
+export function filterNews(items:Article[],section:NewsSection,sourceIds:string[],publisherFilter:string[]=[]):Article[]{
  const enabled=new Set(sourceIds);
  const selected=new Set(publisherFilter);
  return newestFirst(items.filter(article=>{

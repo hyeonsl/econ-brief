@@ -1,20 +1,24 @@
-import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Animated,BackHandler,FlatList,Linking,PanResponder,Platform,Pressable,RefreshControl,ScrollView,StatusBar,View,useColorScheme} from 'react-native';
+import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
+import {ActivityIndicator,Alert,Animated,Appearance,BackHandler,Platform,Pressable,ScrollView,StatusBar,StyleSheet,View,useColorScheme} from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
+import * as SystemUI from 'expo-system-ui';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Feather} from '@expo/vector-icons';
 import {AGENCIES,Article,fetchChannel,newestFirst,scoreArticle,formatAbstractForReading} from '../lib/sources';
-import {toggleFilter,activeFilter} from '../lib/filters';
+import {toggleFilter,activeFilter,savedArticles} from '../lib/filters';
 import {AI_DEFAULT_MODELS} from '../lib/ai';
 import {summarizeFullText,type FullTextSource} from '../lib/fulltext-summary';
 import {preparePdfForVision,prepareWebVisuals} from '../lib/vision-source';
 import {requestVision,VISION_SYSTEM} from '../lib/vision-ai';
 import {PdfTextExtractor,type PdfExtracted} from '../ui/pdf-text-extractor';
-import {DEFAULT_PREFS,Prefs,bookmarkIds,getKey,loadArticles,loadNewsArticles,loadPrefs,readSummary,saveArticles,saveNewsArticles,saveKey,savePrefs,setBookmark,writeSummary} from '../lib/storage';
-import {NEWS_SOURCES,newsPublishersForRegion,dedupeNews,fetchNewsSource,filterNews,isNewsArticle,newsSourceLabel,newsSourceShort,type NewsSection} from '../lib/news';
+import {DEFAULT_PREFS,Prefs,bookmarkIds,getKey,loadArticles,loadNewsArticles,loadPrefs,readSetting,readSummary,saveArticles,saveNewsArticles,saveKey,savePrefs,setBookmark,writeSetting,writeSummary} from '../lib/storage';
+import {NEWS_SOURCES,NEWS_SECTIONS,newsPublishersForRegion,dedupeNews,fetchNewsSource,filterNews,isNewsArticle,newsSourceLabel,newsSourceShort,type NewsSection} from '../lib/news';
 import {paletteFor,articleFontSize} from '../ui/palette';
 import {t,agencyLabel,channelLabel,type MessageKey} from '../lib/i18n';
 import {ActionRow,ChoiceChip,Divider,IconButton,KeyValueLabel,SmallMeta,TopBar,UnderlineTabs,RoundedFilterTabs,FILTER_OVERLAY_HEIGHT,TITLE_BAR_HEIGHT} from '../ui/parts';
-import {ArticleRow,dateCaption} from '../ui/article-row';
+import {dateCaption} from '../ui/article-row';
+import {ArticleList,type RowHandlers} from '../ui/article-list';
+import {SwipePager} from '../ui/swipe-pager';
 import {Text,TextInput,TextScaleProvider} from '../ui/scaled-text';
 import {Ionicons} from '@expo/vector-icons';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -25,6 +29,8 @@ import {OriginalReader} from '../ui/original-reader';
 import {CustomizeNewsSections} from '../ui/customize-news';
 import {resolveSummaryFormat,summaryFormatCacheId,CUSTOM_SUMMARY_FORMAT} from '../lib/summary-format';
 
+// Keep the native splash visible until the saved theme is loaded, avoiding a flash of DEFAULT_PREFS colors.
+void SplashScreen.preventAutoHideAsync().catch(()=>{});
 type Tab='home'|'news'|'feed'|'menu';
 type Page='main'|'search'|'feedSettings'|'sourcesHome'|'sourcesFeed'|'keywords'|'ai'|'preferences'|'about';
 type FeedTab='feed'|'saved';
@@ -33,6 +39,13 @@ const tabItems:{id:Tab;label:string;icon:React.ComponentProps<typeof Feather>['n
  {id:'home',label:'Home',icon:'home'},{id:'news',label:'News',icon:'globe'},{id:'feed',label:'Feed',icon:'file-text'},{id:'menu',label:'Menu',icon:'menu'}];
 const feedTabItems:{id:FeedTab;label:string}[]=[
  {id:'feed',label:'Feed'},{id:'saved',label:'Saved'}];
+const FEED_TABS:readonly FeedTab[]=['feed','saved'];
+// Launch-time sync is skipped when the last successful sync is this recent; pull-to-refresh always syncs.
+const AUTO_SYNC_INTERVAL_MS=10*60*1000;
+const SYNC_STAMP={research:'lastSync.research',news:'lastSync.news'} as const;
+const recentlySynced=async(key:string)=>{
+ try{const at=Number(await readSetting(key));return Number.isFinite(at)&&Date.now()-at>=0&&Date.now()-at<AUTO_SYNC_INTERVAL_MS;}catch{return false;}
+};
 
 export default function EconBrief(){
  useEffect(()=>{void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(()=>{});},[]);
@@ -52,6 +65,7 @@ export default function EconBrief(){
  const [newsPublisherFilters,setNewsPublisherFilters]=useState<Record<'kr'|'global',string[]>>({kr:[],global:[]});
  const [saved,setSaved]=useState<string[]>([]);
  const [ready,setReady]=useState(false);
+ const [themeReady,setThemeReady]=useState(false);
  const [loading,setLoading]=useState(false);
  const [errors,setErrors]=useState<string[]>([]);
  const [syncTime,setSyncTime]=useState('');
@@ -84,47 +98,28 @@ export default function EconBrief(){
  const extractPdf=(original:OfflineOriginal)=>new Promise<PdfExtracted>((resolve,reject)=>{
   pendingExtraction.current={resolve,reject};setPdfJob({original,token:summaryToken.current});
  });
- const [headerCollapsed,setHeaderCollapsed]=useState(false);
+ // The title bar follows finger-driven scroll continuously instead of snapping after a threshold.
  const headerMotion=useRef(new Animated.Value(1)).current;
  const previousScrollY=useRef(0);
- const scrollTravel=useRef(0);
- useEffect(()=>{
-  Animated.timing(headerMotion,{toValue:headerCollapsed?0:1,duration:190,useNativeDriver:false}).start();
- },[headerCollapsed,headerMotion]);
- const expandHeader=()=>{setHeaderCollapsed(false);previousScrollY.current=0;scrollTravel.current=0;};
- const trackScroll=(y:number)=>{
-  const next=Math.max(0,y),change=next-previousScrollY.current;
+ const headerHiddenPx=useRef(0);
+ const expandHeader=useCallback(()=>{
+  headerHiddenPx.current=0;
+  previousScrollY.current=0;
+  headerMotion.setValue(1);
+ },[headerMotion]);
+ const trackScroll=useCallback((y:number)=>{
+  const next=Math.max(0,y);
+  const delta=next-previousScrollY.current;
   previousScrollY.current=next;
-  if(next<12){scrollTravel.current=0;setHeaderCollapsed(false);return;}
-  if(Math.abs(change)<1.2)return;
-  if(Math.sign(change)!==Math.sign(scrollTravel.current))scrollTravel.current=0;
-  scrollTravel.current=Math.max(-110,Math.min(110,scrollTravel.current+change));
-  if(scrollTravel.current>35&&next>65)setHeaderCollapsed(true);
-  if(scrollTravel.current< -25)setHeaderCollapsed(false);
- };
- const horizontalResponder=useMemo(()=>PanResponder.create({
-  onStartShouldSetPanResponder:()=>false,
-  onMoveShouldSetPanResponderCapture:(_event,g)=>Math.abs(g.dx)>36&&Math.abs(g.dx)>Math.abs(g.dy)*1.5,
-  onMoveShouldSetPanResponder:(_event,g)=>Math.abs(g.dx)>36&&Math.abs(g.dx)>Math.abs(g.dy)*1.5,
-  onPanResponderTerminationRequest:()=>false,
-  onPanResponderRelease:(_event,g)=>{
-   if(Math.abs(g.dx)<80||Math.abs(g.dx)<Math.abs(g.dy)*1.3)return;
-   const direction=g.dx<0?1:-1;
-   if(tab==='home'){
-    const tabs=['today',...prefs.homeOrder.filter(id=>prefs.agencies.includes(id))];
-    const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(homeAgency)+direction));
-    if(tabs[next]!==homeAgency){setHomeAgency(tabs[next]);expandHeader();}
-   }else if(tab==='news'){
-    const tabs:NewsSection[]=['recent','kr','global','saved'];
-    const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(newsSection)+direction));
-    if(tabs[next]!==newsSection){setNewsSection(tabs[next]);expandHeader();}
-   }else if(tab==='feed'){
-    const tabs:FeedTab[]=['feed','saved'];
-    const next=Math.max(0,Math.min(tabs.length-1,tabs.indexOf(feedTab)+direction));
-    if(tabs[next]!==feedTab){setFeedTab(tabs[next]);expandHeader();}
-   }
-  }
- }),[tab,prefs.agencies,prefs.homeOrder,homeAgency,feedTab,newsSection]);
+  if(next<=1){headerHiddenPx.current=0;headerMotion.setValue(1);return;}
+  if(Math.abs(delta)<0.35)return;
+  headerHiddenPx.current=Math.max(0,Math.min(TITLE_BAR_HEIGHT,headerHiddenPx.current+delta));
+  headerMotion.setValue(1-headerHiddenPx.current/TITLE_BAR_HEIGHT);
+ },[headerMotion]);
+ // Swiping between section tabs is handled natively by SwipePager (see ../ui/swipe-pager).
+ const selectHomeAgency=useCallback((id:string)=>{setHomeAgency(id);expandHeader();},[expandHeader]);
+ const selectNewsSection=useCallback((id:NewsSection)=>{setNewsSection(id);expandHeader();},[expandHeader]);
+ const selectFeedTab=useCallback((id:FeedTab)=>{setFeedTab(id);expandHeader();},[expandHeader]);
  const collapsibleHeader=(node:React.ReactNode)=><Animated.View style={{
   overflow:'hidden',
   height:Animated.multiply(headerMotion,TITLE_BAR_HEIGHT),
@@ -150,7 +145,10 @@ export default function EconBrief(){
      catch(e){failed.push(agency.short+' · '+channel.name+': '+String(e instanceof Error?e.message:e));}
     }));
    }
-   if(collected.length)await saveArticles(collected);
+   if(collected.length){
+    await saveArticles(collected);
+    void writeSetting(SYNC_STAMP.research,String(Date.now())).catch(()=>{});
+   }
    setItems(await loadArticles());
    setSyncTime(new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}));
   }catch(e){failed.push(t(current.language,'saveFailed')+': '+String(e));}
@@ -168,7 +166,10 @@ export default function EconBrief(){
     }));
    }
    const unique=dedupeNews(fetched);
-   if(unique.length)await saveNewsArticles(unique);
+   if(unique.length){
+    await saveNewsArticles(unique);
+    void writeSetting(SYNC_STAMP.news,String(Date.now())).catch(()=>{});
+   }
    setNewsItems(await loadNewsArticles());
   }catch(e){failed.push('News: '+String(e instanceof Error?e.message:e));}
   finally{setNewsErrors(failed);setNewsLoading(false);}
@@ -176,16 +177,26 @@ export default function EconBrief(){
  useEffect(()=>{let valid=true;(async()=>{
   try{
    const initial=await loadPrefs();
-   const cached=await loadArticles();
-   const newsCached=await loadNewsArticles();
-   const marked=await bookmarkIds();
-   const secret=await getKey(initial.aiProvider);
+   if(valid){setPrefs(initial);setThemeReady(true);}
+   // Independent local reads run together so the cached lists appear sooner.
+   const [cached,newsCached,marked,secret,freshResearch,freshNews]=await Promise.all([
+    loadArticles(),loadNewsArticles(),bookmarkIds(),getKey(initial.aiProvider).catch(()=>''),
+    recentlySynced(SYNC_STAMP.research),recentlySynced(SYNC_STAMP.news)]);
    if(!valid)return;
-   setPrefs(initial);setItems(cached);setNewsItems(newsCached);setSaved(marked);setApiKey(secret);setReady(true);
-   await Promise.all([refresh(initial),refreshNews(initial)]);
-  }catch(e){if(valid){setErrors([String(e)]);setReady(true);}}
+   setItems(cached);setNewsItems(newsCached);setSaved(marked);setApiKey(secret);setReady(true);
+   // Avoid refetching every RSS feed on each relaunch; empty caches always sync.
+   await Promise.all([
+    freshResearch&&cached.length?Promise.resolve():refresh(initial),
+    freshNews&&newsCached.length?Promise.resolve():refreshNews(initial)]);
+  }catch(e){if(valid){setErrors([String(e)]);setThemeReady(true);setReady(true);}}
  })();return()=>{valid=false;};},[refresh,refreshNews]);
 
+ useEffect(()=>{
+  if(!themeReady)return;
+  Appearance.setColorScheme(prefs.appearance==='system'?'auto':prefs.appearance);
+  void SystemUI.setBackgroundColorAsync(p.background).catch(()=>{});
+  void SplashScreen.hideAsync().catch(()=>{});
+ },[themeReady,prefs.appearance,p.background]);
  useEffect(()=>{if(!ready)return;let active=true;setApiKey('');getKey(prefs.aiProvider).then(key=>{if(active)setApiKey(key);}).catch(()=>{});return()=>{active=false;};},[prefs.aiProvider,ready]);
  const navigate=(next:Page)=>{setBackStack(s=>[...s,page]);setPage(next);};
  const openSearch=(scope:'home'|'news')=>{setSearch('');setSearchScope(scope);navigate('search');};
@@ -271,29 +282,38 @@ export default function EconBrief(){
    {text:tr('close'),style:'cancel'}
   ]);
  };
- const homeItems=useMemo(()=>{
-  let list=items.filter(a=>prefs.agencies.includes(a.agency)&&(prefs.channels[a.agency]||[]).includes(a.channel));
-  if(homeAgency!=='today')list=list.filter(a=>a.agency===homeAgency);
-  if(homeAgency!=='today'){
-   const agency=findAgency(homeAgency);
-   const available=(agency?.channels||[]).filter(c=>(prefs.channels[homeAgency]||[]).includes(c.id)).map(c=>c.id);
-   const active=activeFilter(homeTypes[homeAgency]||[],available);
-   if(active.length)list=list.filter(a=>active.includes(a.channel));
+ const savedSet=useMemo(()=>new Set(saved),[saved]);
+ const subscribedHomeIds=useMemo(()=>prefs.homeOrder.filter(id=>prefs.agencies.includes(id)),[prefs.homeOrder,prefs.agencies]);
+ const homePages=useMemo(()=>['today',...subscribedHomeIds],[subscribedHomeIds]);
+ // Lists for every swipeable page are prepared together, so a neighbouring page is ready before it slides in.
+ const homeLists=useMemo(()=>{
+  const base=items.filter(a=>prefs.agencies.includes(a.agency)&&(prefs.channels[a.agency]||[]).includes(a.channel));
+  const lists:Record<string,Article[]>={today:newestFirst(base)};
+  for(const id of subscribedHomeIds){
+   const agency=findAgency(id);
+   const available=(agency?.channels||[]).filter(c=>(prefs.channels[id]||[]).includes(c.id)).map(c=>c.id);
+   const active=activeFilter(homeTypes[id]||[],available);
+   lists[id]=lists.today.filter(a=>a.agency===id&&(!active.length||active.includes(a.channel)));
   }
-  return newestFirst(list);
- },[items,prefs.agencies,prefs.channels,homeAgency,homeTypes]);
- const feedItems=useMemo(()=>{
-  if(feedTab==='saved')return newestFirst(items.filter(a=>saved.includes(a.id)));
+  return lists;
+ },[items,prefs.agencies,prefs.channels,subscribedHomeIds,homeTypes]);
+ const feedList=useMemo(()=>{
   let list=items.filter(a=>prefs.feedAgencies.includes(a.agency)&&(prefs.feedChannels[a.agency]||[]).includes(a.channel));
   const active=activeFilter(feedKeywords,prefs.keywords);
   if(active.length)list=list.filter(a=>scoreArticle(a,active)>0);
   return newestFirst(list);
- },[items,prefs.feedAgencies,prefs.feedChannels,prefs.keywords,feedTab,feedKeywords,saved]);
- const visibleNews=useMemo(()=>{
-  const available=(newsSection==='kr'||newsSection==='global'?newsPublishersForRegion(newsSection,prefs.newsSources):[]).map(s=>s.id);
-  const selected=(newsSection==='kr'||newsSection==='global')?activeFilter(newsPublisherFilters[newsSection],available):[];
-  return filterNews(newsItems,newsSection,prefs.newsSources,saved,selected);
- },[newsItems,newsSection,prefs.newsSources,newsPublisherFilters,saved]);
+ },[items,prefs.feedAgencies,prefs.feedChannels,prefs.keywords,feedKeywords]);
+ // Feed > Saved lists every bookmark: research publications and news articles together.
+ const savedList=useMemo(()=>savedArticles([items,newsItems],savedSet),[items,newsItems,savedSet]);
+ const newsLists=useMemo(()=>{
+  const lists={} as Record<NewsSection,Article[]>;
+  for(const section of NEWS_SECTIONS){
+   const available=(section==='recent'?[]:newsPublishersForRegion(section,prefs.newsSources)).map(s=>s.id);
+   const selected=section==='recent'?[]:activeFilter(newsPublisherFilters[section],available);
+   lists[section]=filterNews(newsItems,section,prefs.newsSources,selected);
+  }
+  return lists;
+ },[newsItems,prefs.newsSources,newsPublisherFilters]);
  const searchItems=useMemo(()=>{
   const word=search.trim().toLocaleLowerCase();
   if(!word)return [];
@@ -301,26 +321,32 @@ export default function EconBrief(){
    (a.title+' '+a.description+' '+newsSourceLabel(a,'ko')+' '+newsSourceLabel(a,'en')+' '+newsSourceShort(a)).toLocaleLowerCase().includes(word)));
   return newestFirst(items.filter(a=>(a.title+' '+a.description+' '+findAgency(a.agency)?.name+' '+findAgency(a.agency)?.short).toLocaleLowerCase().includes(word)));
  },[items,newsItems,prefs.newsSources,search,searchScope]);
- const renderList=(list:Article[],highlightTop=false,overlay?:React.ReactNode)=>(
-  <View style={{flex:1}}>
-  <FlatList {...(page==='main'?horizontalResponder.panHandlers:{})} keyExtractor={a=>a.id} data={list} style={{flex:1}}
-   showsVerticalScrollIndicator={false}
-   onScroll={e=>{if(page==='main'&&(tab==='home'||tab==='feed'||tab==='news'))trackScroll(e.nativeEvent.contentOffset.y);}}
-   scrollEventThrottle={16}
-   contentContainerStyle={{paddingHorizontal:20,paddingBottom:34,paddingTop:overlay?FILTER_OVERLAY_HEIGHT:0}}
-   refreshControl={<RefreshControl refreshing={tab==='news'&&(page==='main'||page==='search'&&searchScope==='news')?newsLoading:loading} onRefresh={()=>tab==='news'&&(page==='main'||page==='search'&&searchScope==='news')?refreshNews(prefs):refresh(prefs)} tintColor={p.accent} colors={[p.accent]}/> }
-   ListEmptyComponent={<View style={{paddingTop:80,alignItems:'center',paddingHorizontal:20}}>
-    <Feather name="file-text" size={29} color={p.muted}/>
-    <Text style={{fontSize:17,fontWeight:'700',color:p.text,marginTop:17}}>{tab==='news'&&(page==='main'||page==='search'&&searchScope==='news')?tr(newsLoading?'loading':'newsEmpty'):tr(loading?'loading':'noItems')}</Text>
-    <Text style={{fontSize:13,textAlign:'center',lineHeight:21,color:p.muted,marginTop:9}}>{tr(tab==='news'&&(page==='main'||page==='search'&&searchScope==='news')?'newsEmptyHelp':'noItemsHelp')}</Text>
-   </View>}
-   renderItem={({item,index})=><ArticleRow article={item} p={p} featured={highlightTop&&index<2} bookmarked={saved.includes(item.id)}
-     showExcerpt={prefs.showExcerpts} showThumbnail={prefs.showThumbnails} textSize={prefs.textSize} locale={lang}
-     onOpen={()=>void (prefs.readingMode==='abstract'?openDetail(item):openPublication(item))} onBookmark={()=>void toggleSaved(item.id)} onMore={()=>moreOptions(item)}/>}
-  />
-  {overlay||null}
-  </View>
- );
+ // Every row gets the same callback objects for the whole session (so memoized rows stay untouched);
+ // the latest handlers are looked up when a row is pressed.
+ const rowActions=useRef<RowHandlers>({onOpen:()=>{},onBookmark:()=>{},onMore:()=>{}});
+ useLayoutEffect(()=>{
+  rowActions.current={
+   onOpen:a=>{void (isNewsArticle(a)||prefs.readingMode==='original'?openPublication(a):openDetail(a));},
+   onBookmark:id=>{void toggleSaved(id);},
+   onMore:a=>moreOptions(a),
+  };
+ });
+ const rowHandlers=useMemo<RowHandlers>(()=>({
+  onOpen:a=>rowActions.current.onOpen(a),
+  onBookmark:id=>rowActions.current.onBookmark(id),
+  onMore:a=>rowActions.current.onMore(a),
+ }),[]);
+ const prefsRef=useRef(prefs);
+ useLayoutEffect(()=>{prefsRef.current=prefs;},[prefs]);
+ const refreshResearch=useCallback(()=>{void refresh(prefsRef.current);},[refresh]);
+ const refreshNewsNow=useCallback(()=>{void refreshNews(prefsRef.current);},[refreshNews]);
+ const listFor=(list:Article[],{highlightTop=false,topInset=0,active=true,news=false}:{highlightTop?:boolean;topInset?:number;active?:boolean;news?:boolean}={})=>
+  <ArticleList data={list} p={p} saved={savedSet} highlightTop={highlightTop} topInset={topInset}
+   refreshing={news?newsLoading:loading} onRefresh={news?refreshNewsNow:refreshResearch}
+   onScrollY={active&&page==='main'?trackScroll:undefined}
+   emptyTitle={news?tr(newsLoading?'loading':'newsEmpty'):tr(loading?'loading':'noItems')}
+   emptyHelp={tr(news?'newsEmptyHelp':'noItemsHelp')}
+   showExcerpt={prefs.showExcerpts} showThumbnail={prefs.showThumbnails} textSize={prefs.textSize} locale={lang} handlers={rowHandlers}/>;
  const loadOriginalText=async(article:Article,token:number):Promise<FullTextSource>=>{
   if(preparedSource.current?.id===article.id)return preparedSource.current.source;
   setAiStatus(tr('aiFetchingOriginal'));
@@ -455,50 +481,63 @@ export default function EconBrief(){
  };
  const warning=errors.length?<Pressable onPress={()=>Alert.alert(tr('sourceError'),errors.join('\n').slice(0,2500))} style={{paddingHorizontal:20,paddingVertical:9,backgroundColor:p.accentFaint}}><Text style={{fontSize:12,color:p.accent}}>{tr('sourceErrorShort',{count:errors.length})}</Text></Pressable>:null;
 
+ // Chips belong to the selected page and sit above the pager, so their horizontal scrolling never competes with the page swipe.
+ const homeChips=homeAgency==='today'?[]:(findAgency(homeAgency)?.channels||[]).filter(c=>(prefs.channels[homeAgency]||[]).includes(c.id))
+  .map(c=>({id:c.id,label:channelLabel(c,lang)}));
  const homeScreen=<>
   {collapsibleHeader(<>
-   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingLeft:18,paddingRight:9,height:TITLE_BAR_HEIGHT}}>
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16,height:TITLE_BAR_HEIGHT}}>
     <Text style={{fontSize:23,color:p.text,fontWeight:'800',letterSpacing:-0.8}}>Econ<Text style={{color:p.accent}}>Brief</Text></Text>
     <IconButton name="search" label={tr('search')} p={p} onPress={()=>openSearch('home')} size={25}/>
    </View>
   </>)}
-  <UnderlineTabs p={p} locale={lang} selected={homeAgency} onSelect={id=>{setHomeAgency(id);expandHeader();}}
-    items={[{id:'today',label:tr('today')},...prefs.homeOrder.filter(id=>prefs.agencies.includes(id)).map(id=>({id,label:findAgency(id)?.short||id}))]}
+  <UnderlineTabs p={p} locale={lang} selected={homeAgency} onSelect={selectHomeAgency}
+    items={[{id:'today',label:tr('today')},...subscribedHomeIds.map(id=>({id,label:findAgency(id)?.short||id}))]}
     plus={()=>setSheet(true)}/>
   {warning}
-  {renderList(homeItems,homeAgency==='today',
-   homeAgency!=='today'?<RoundedFilterTabs p={p} selected={homeTypes[homeAgency]||[]}
+  <View style={{flex:1}}>
+   <SwipePager pages={homePages} selected={homeAgency} onSelect={selectHomeAgency}
+    renderPage={(id,active)=>listFor(homeLists[id]||[],{highlightTop:id==='today',topInset:id==='today'?0:FILTER_OVERLAY_HEIGHT,active})}/>
+   {homeChips.length?<RoundedFilterTabs p={p} selected={homeTypes[homeAgency]||[]}
     onToggle={id=>setHomeTypes(current=>({...current,[homeAgency]:toggleFilter(current[homeAgency]||[],id)}))}
-    items={(findAgency(homeAgency)?.channels||[]).filter(c=>(prefs.channels[homeAgency]||[]).includes(c.id))
-     .map(c=>({id:c.id,label:channelLabel(c,lang)}))}/>:null)}
+    items={homeChips}/>:null}
+  </View>
  </>;
  const newsScreen=<>
   {collapsibleHeader(<TopBar title={tr('news')} locale={lang} p={p}
    action={<IconButton name="search" label={tr('search')} p={p} size={25} onPress={()=>openSearch('news')}/>}/>)}
-  <UnderlineTabs p={p} locale={lang} selected={newsSection} onSelect={id=>{setNewsSection(id as NewsSection);expandHeader();}}
+  <UnderlineTabs p={p} locale={lang} selected={newsSection} onSelect={id=>selectNewsSection(id as NewsSection)}
    items={[{id:'recent',label:tr('today')},{id:'kr',label:tr('newsKorean')},
-    {id:'global',label:tr('newsGlobal')},{id:'saved',label:tr('saved')}]}
+    {id:'global',label:tr('newsGlobal')}]}
    plus={()=>setNewsSheet(true)} plusLabel={tr('newsEditSections')}/>
   {newsErrors.length?<Pressable onPress={()=>Alert.alert(tr('sourceError'),newsErrors.join('\n').slice(0,2500))}
    style={{paddingHorizontal:20,paddingVertical:9,backgroundColor:p.accentFaint}}>
    <Text style={{fontSize:12,color:p.accent}}>{tr('newsFailed',{count:newsErrors.length})}</Text>
   </Pressable>:null}
-  {renderList(visibleNews,newsSection==='recent',
-   (newsSection==='kr'||newsSection==='global')?<RoundedFilterTabs p={p}
+  <View style={{flex:1}}>
+   <SwipePager pages={NEWS_SECTIONS} selected={newsSection} onSelect={selectNewsSection}
+    renderPage={(section,active)=>listFor(newsLists[section],{highlightTop:section==='recent',news:true,active,
+     topInset:section!=='recent'&&newsPublishersForRegion(section,prefs.newsSources).length?FILTER_OVERLAY_HEIGHT:0})}/>
+   {(newsSection==='kr'||newsSection==='global')?<RoundedFilterTabs p={p}
     selected={newsPublisherFilters[newsSection]}
     onToggle={id=>setNewsPublisherFilters(previous=>({...previous,[newsSection]:toggleFilter(previous[newsSection],id)}))}
-    items={newsPublishersForRegion(newsSection,prefs.newsSources).map(source=>({id:source.id,label:lang==='ko'?source.nameKo:source.nameEn}))}/>:null)}
+    items={newsPublishersForRegion(newsSection,prefs.newsSources).map(source=>({id:source.id,label:lang==='ko'?source.nameKo:source.nameEn}))}/>:null}
+  </View>
  </>;
  const feedScreen=<>
   {collapsibleHeader(<>
    <TopBar title={tr('myFeed')} locale={lang} p={p} action={<IconButton name="sliders" label={tr('feedSettings')} p={p} size={25} onPress={()=>navigate('feedSettings')}/>}/>
   </>)}
-  <UnderlineTabs p={p} selected={feedTab} onSelect={id=>{setFeedTab(id as FeedTab);expandHeader();}}
+  <UnderlineTabs p={p} selected={feedTab} onSelect={id=>selectFeedTab(id as FeedTab)}
     items={feedTabItems.map(({id})=>({id,label:tr(id)}))}/>
   {warning}
-  {renderList(feedItems,false,feedTab==='feed'&&prefs.keywords.length?
-   <RoundedFilterTabs p={p} selected={feedKeywords} onToggle={id=>setFeedKeywords(current=>toggleFilter(current,id))}
-    items={prefs.keywords.map(k=>({id:k,label:k}))}/>:null)}
+  <View style={{flex:1}}>
+   <SwipePager pages={FEED_TABS} selected={feedTab} onSelect={selectFeedTab}
+    renderPage={(id,active)=>listFor(id==='saved'?savedList:feedList,{active,topInset:id==='feed'&&prefs.keywords.length?FILTER_OVERLAY_HEIGHT:0})}/>
+   {feedTab==='feed'&&prefs.keywords.length?
+    <RoundedFilterTabs p={p} selected={feedKeywords} onToggle={id=>setFeedKeywords(current=>toggleFilter(current,id))}
+     items={prefs.keywords.map(k=>({id:k,label:k}))}/>:null}
+  </View>
  </>;
  const menuScreen=<>
   <TopBar title={tr('menu')} locale={lang} p={p} action={<IconButton name="settings" label={tr('preferences')} p={p} size={24} onPress={()=>navigate('preferences')}/>}/>
@@ -549,13 +588,16 @@ export default function EconBrief(){
   </ScrollView>
  </View>:null;
 
- const content=()=>{
-  if(reader)return <OriginalReader article={reader.article} original={reader.original} mode={reader.mode} p={p} locale={lang}
-    bookmarked={saved.includes(reader.article.id)} onBookmark={()=>void toggleSaved(reader.article.id)}
+ // The reader and detail views are layered over the list instead of replacing it, so going back keeps
+ // the list mounted at the same scroll position (no remount or re-render of hundreds of rows).
+ const overlay=reader?<OriginalReader article={reader.article} original={reader.original} mode={reader.mode} p={p} locale={lang}
+    textZoom={prefs.webTextZoom} onTextZoom={webTextZoom=>updatePrefs({webTextZoom})}
+    bookmarked={savedSet.has(reader.article.id)} onBookmark={()=>void toggleSaved(reader.article.id)}
     onOpenAbstract={()=>{readerRequest.current+=1;setReader(null);void openDetail(reader.article);}}
     onBack={()=>{readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}
-    onOpenPdf={()=>{readerRequest.current+=1;setReader(current=>current?.original?.kind==='pdf'?{...current,mode:'offline'}:current);}}/>;
-  if(detail)return detailScreen;
+    onOpenPdf={()=>{readerRequest.current+=1;setReader(current=>current?.original?.kind==='pdf'?{...current,mode:'offline'}:current);}}/>
+  :detail?detailScreen:null;
+ const content=()=>{
   if(page==='main')return tab==='home'?homeScreen:tab==='news'?newsScreen:tab==='feed'?feedScreen:menuScreen;
   if(page==='feedSettings')return <FeedSettings prefs={prefs} p={p} onBack={goBack} onOpen={navigate}/>;
   if(page==='sourcesHome'||page==='sourcesFeed')return <SourceSettings prefs={prefs} p={p} onBack={()=>{goBack();void refresh(prefs);}} onUpdate={updatePrefs} feed={page==='sourcesFeed'}/>;
@@ -571,7 +613,7 @@ export default function EconBrief(){
     {search?<IconButton name="x" p={p} label={tr('close')} size={19} onPress={()=>setSearch('')}/>:null}
    </View>
    <Text style={{fontSize:12,color:p.muted,paddingHorizontal:20,paddingVertical:12}}>{search?tr('searchCount',{count:searchItems.length}):tr(searchScope==='news'?'newsSearchHint':'searchHint')}</Text>
-   {renderList(searchItems)}
+   {listFor(searchItems,{news:searchScope==='news',active:false})}
   </>;
   return <>
    <TopBar title={tr('aboutTitle')} locale={lang} p={p} onBack={goBack}/>
@@ -583,11 +625,13 @@ export default function EconBrief(){
    </ScrollView>
   </>;
  };
- if(!ready)return <SafeAreaView style={{flex:1,backgroundColor:p.background,justifyContent:'center'}}><ActivityIndicator color={p.accent} size="large"/></SafeAreaView>;
+ if(!ready)return <SafeAreaView style={{flex:1,backgroundColor:p.background,justifyContent:'center'}}><StatusBar barStyle={p.dark?'light-content':'dark-content'}/><ActivityIndicator color={p.accent} size="large"/></SafeAreaView>;
  const showBottom=page==='main'&&!detail&&!reader;
  return <TextScaleProvider size={prefs.textSize}><SafeAreaView edges={['top','bottom']} style={{flex:1,backgroundColor:p.background}}>
   <StatusBar barStyle={p.dark?'light-content':'dark-content'}/>
-  <View style={{flex:1}}>{content()}
+  <View style={{flex:1}}>
+   <View style={{flex:1}} importantForAccessibility={overlay?'no-hide-descendants':'auto'}>{content()}</View>
+   {overlay?<View style={[StyleSheet.absoluteFill,{backgroundColor:p.background}]}>{overlay}</View>:null}
    {pdfJob?<PdfTextExtractor key={pdfJob.token+':'+pdfJob.original.filename} original={pdfJob.original}
     onProgress={(current,total)=>{if(pdfJob.token===summaryToken.current)setAiStatus(tr('aiPdfProgress',{current,total}));}}
     onDone={result=>{if(pdfJob.token!==summaryToken.current)return;pendingExtraction.current?.resolve(result);pendingExtraction.current=null;}}

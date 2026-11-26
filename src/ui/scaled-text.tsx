@@ -19,9 +19,9 @@ function scaledStyle(style:TextProps['style']|TextInputProps['style'],scale:numb
 }
 export const Text=React.forwardRef<React.ElementRef<typeof NativeText>,TextProps>((props,ref)=>{
  const scale=useContext(ScaleContext),nested=useContext(NestedTextContext);
- return <NestedTextContext.Provider value={true}>
-  <NativeText {...props} ref={ref} style={scaledStyle(props.style,scale,nested)}/>
- </NestedTextContext.Provider>;
+ const text=<NativeText {...props} ref={ref} style={scaledStyle(props.style,scale,nested)}/>;
+ // Only the outermost Text needs to publish the nested flag; skipping redundant providers keeps list rows lighter.
+ return nested?text:<NestedTextContext.Provider value={true}>{text}</NestedTextContext.Provider>;
 });
 Text.displayName='ScaledText';
 export const TextInput=React.forwardRef<React.ElementRef<typeof NativeTextInput>,TextInputProps>((props,ref)=>{

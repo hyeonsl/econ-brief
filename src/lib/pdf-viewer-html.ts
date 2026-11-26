@@ -1,7 +1,18 @@
-import {PDFJS_MAIN,PDFJS_WORKER} from './pdf-generated';
 import type {Locale} from './i18n';
 const escScript=(s:string)=>s.replace(/<\/script/gi,'<\\/script');
-export function pdfViewerHtml(size:number,locale:Locale,dark:boolean):string{
+type PdfAssets={PDFJS_MAIN:string;PDFJS_WORKER:string};
+let cachedScripts:{main:string;worker:string}|undefined;
+// PDF.js (~1.4 MB of source) is loaded when the first PDF is opened instead of at app start-up,
+// and the escaped script text is reused for every later document.
+function scripts(){
+ if(!cachedScripts){
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const {PDFJS_MAIN,PDFJS_WORKER}=require('./pdf-generated') as PdfAssets;
+  cachedScripts={main:escScript(PDFJS_MAIN),worker:escScript(JSON.stringify(PDFJS_WORKER))};
+ }
+ return cachedScripts;
+}
+export function pdfViewerHtml(size:number,locale:Locale,dark:boolean,toolbarTheme?:{border:string;text:string;muted:string}):string{
  const english=locale==='en';
  const labels={
   loading:english?'Loading saved PDF…':'저장된 PDF를 읽는 중…',
@@ -11,24 +22,29 @@ export function pdfViewerHtml(size:number,locale:Locale,dark:boolean):string{
   zoomIn:english?'Zoom in':'확대',
   zoomOut:english?'Zoom out':'축소',
   rotate:english?'Rotate PDF view':'PDF 화면 회전',
+  resetZoom:english?'Reset PDF zoom to 100%':'PDF 확대 100%로 초기화',
   error:english?'Unable to display saved PDF.':'저장된 PDF를 표시할 수 없습니다.'
  };
- const worker=escScript(JSON.stringify(PDFJS_WORKER));
+ const {main,worker}=scripts();
+ const toolBorder=toolbarTheme?.border||(dark?'#394047':'#DDE2E4');
+ const toolText=toolbarTheme?.text||(dark?'#F0F2F3':'#24292D');
+ const toolMuted=toolbarTheme?.muted||(dark?'#A7ADB1':'#69747A');
  return `<!doctype html><html lang="${locale}"><head><meta charset="utf-8">
  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,user-scalable=yes">
  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: data:; worker-src blob:; img-src blob: data:; style-src 'unsafe-inline'">
  <style>
  *{box-sizing:border-box}html,body{margin:0;padding:0;min-height:100%;background:${dark?'#131313':'#e8e8e8'};color:${dark?'white':'#181818'};font-family:system-ui,-apple-system,Arial,sans-serif}
- #tools{position:relative;z-index:3;background:${dark?'#242424':'#fff'};height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 5px;gap:3px;box-shadow:0 1px 3px #0002}
- button{border:1px solid ${dark?'#666':'#ccc'};border-radius:6px;background:transparent;color:inherit;font-size:16px;font-weight:600;min-width:36px;height:32px;padding:2px 8px;touch-action:manipulation}
- button:disabled{opacity:.35}#position{font-size:12px;white-space:nowrap;flex:1;text-align:center}#zoomLevel{min-width:39px;font-size:11px;text-align:center;white-space:nowrap;color:${dark?'#ddd':'#555'}}
+ #tools{position:relative;z-index:3;background:${dark?'#242424':'#fff'};height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 5px;gap:4px;border-bottom:1px solid ${toolBorder}}
+ button{border:1px solid ${toolBorder};border-radius:6px;background:transparent;color:${toolText};font-size:14px;font-weight:800;min-width:36px;height:32px;padding:0 5px;display:inline-flex;align-items:center;justify-content:center;touch-action:manipulation}
+ button svg{display:block;width:17px;height:17px;flex-shrink:0}
+ button:disabled{opacity:.35}#position{font-size:12px;font-weight:400;color:${toolMuted};white-space:nowrap;flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis}#zoomLevel{border:0;min-width:39px;font-size:12px;font-weight:700;padding:0;color:${toolMuted}}
  #surface{height:calc(100vh - 40px);height:calc(100dvh - 40px);width:100%;padding:8px;overflow-x:auto;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:none}
  #page{display:none;margin:0 auto;background:#fff;box-shadow:0 1px 8px #0004;max-width:none!important;max-height:none!important;object-fit:fill}
  #status{text-align:center;padding:28px 16px;color:${dark?'#ddd':'#444'};font-size:15px;line-height:1.6}
  </style></head><body>
- <div id="tools"><button id="prev" aria-label="${labels.previous}" disabled>‹</button><span id="position">1 / –</span><button id="next" aria-label="${labels.next}" disabled>›</button><button id="minus" aria-label="${labels.zoomOut}">−</button><button id="plus" aria-label="${labels.zoomIn}">+</button><span id="zoomLevel" aria-live="polite">100%</span><button id="rotate" aria-label="${labels.rotate}" title="${labels.rotate}">⤾</button></div>
+ <div id="tools"><button id="prev" aria-label="${labels.previous}" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button><span id="position">1 / –</span><button id="next" aria-label="${labels.next}" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button><button id="minus" aria-label="${labels.zoomOut}">−</button><button id="zoomLevel" aria-label="${labels.resetZoom}" title="${labels.resetZoom}" aria-live="polite">100%</button><button id="plus" aria-label="${labels.zoomIn}">+</button><button id="rotate" aria-label="${labels.rotate}" title="${labels.rotate}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg></button></div>
  <div id="surface"><div id="status">${labels.loading}</div><canvas id="page"></canvas></div>
- <script>${escScript(PDFJS_MAIN)}</script>
+ <script>${main}</script>
  <script>
  (function(){
  const workerCode=${worker};
@@ -82,6 +98,7 @@ export function pdfViewerHtml(size:number,locale:Locale,dark:boolean):string{
  document.getElementById('next').onclick=()=>{if(documentRef&&current<documentRef.numPages){current++;renderPage();}};
  document.getElementById('plus').onclick=()=>{zoom=Math.min(zoom*1.3,3);renderPage();};
  document.getElementById('minus').onclick=()=>{zoom=Math.max(zoom/1.3,.5);renderPage();};
+ document.getElementById('zoomLevel').onclick=()=>{zoom=1;renderPage();};
  document.getElementById('rotate').onclick=()=>emit({type:'rotate'});
 
  function clamp(value,min,max){return Math.max(min,Math.min(max,value));}
@@ -108,7 +125,8 @@ export function pdfViewerHtml(size:number,locale:Locale,dark:boolean):string{
    const pt=touchPoint(event.touches[0]);
    const maxY=Math.max(0,surface.scrollHeight-surface.clientHeight);
    gesture={kind:'pan',startX:pt.x,startY:pt.y,lastX:pt.x,lastY:pt.y,
-    startedAt:Date.now(),atTop:surface.scrollTop<=2,atBottom:surface.scrollTop>=maxY-2};
+    startedAt:Date.now(),atTop:surface.scrollTop<=2,atBottom:surface.scrollTop>=maxY-2,
+    atLeft:surface.scrollLeft<=2,atRight:surface.scrollLeft>=Math.max(0,surface.scrollWidth-surface.clientWidth)-2};
   }
  },{passive:false});
  surface.addEventListener('touchmove',event=>{
@@ -155,8 +173,14 @@ export function pdfViewerHtml(size:number,locale:Locale,dark:boolean):string{
   const dx=pt.x-gesture.startX,dy=pt.y-gesture.startY;
   const elapsed=Date.now()-gesture.startedAt;
   const wasAtTop=gesture.atTop,wasAtBottom=gesture.atBottom;
+  const wasAtLeft=gesture.atLeft,wasAtRight=gesture.atRight;
   gesture=null;
   if(Math.abs(dx)<18&&Math.abs(dy)<18&&elapsed<290){
+   // E-book page turn: tapping the outer edges always changes pages, even at 400% zoom.
+   const rect=surface.getBoundingClientRect();
+   const edge=Math.min(75,Math.max(38,rect.width*0.12));
+   if(pt.x<=rect.left+edge){lastTap=0;goPage(-1);return;}
+   if(pt.x>=rect.right-edge){lastTap=0;goPage(1);return;}
    const now=Date.now();
    if(now-lastTap<320){
     lastTap=0;zoom=zoom>1.15?1:2;renderPage();
@@ -165,7 +189,11 @@ export function pdfViewerHtml(size:number,locale:Locale,dark:boolean):string{
   }
   lastTap=0;
   const pageFitsWidth=parseFloat(canvas.style.width)<=surface.clientWidth-12;
-  if(pageFitsWidth&&Math.abs(dx)>75&&Math.abs(dx)>Math.abs(dy)*1.35){
+  // Fast horizontal flicks turn the page at any zoom; slow drags remain panning.
+  // Swipes from a content boundary turn pages without requiring a quick gesture.
+  const atBoundary=dx<0?wasAtRight:wasAtLeft;
+  const quickFlick=elapsed<500&&Math.abs(dx)>155;
+  if(Math.abs(dx)>75&&Math.abs(dx)>Math.abs(dy)*1.35&&(pageFitsWidth||atBoundary||quickFlick)){
    goPage(dx<0?1:-1);return;
   }
   if(Math.abs(dy)>115&&Math.abs(dy)>Math.abs(dx)*1.4){

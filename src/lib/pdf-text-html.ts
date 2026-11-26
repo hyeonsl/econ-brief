@@ -1,13 +1,24 @@
-import {PDFJS_MAIN,PDFJS_WORKER} from './pdf-generated';
+type PdfAssets={PDFJS_MAIN:string;PDFJS_WORKER:string};
+let cachedScripts:{main:string;worker:string}|undefined;
 const safeScript=(input:string)=>input.replaceAll('</script','<\\\\/script');
 export const MAX_PDF_TEXT_PAGES=240;
 export const MAX_PDF_TEXT_CHARS=200000;
+// PDF.js (~1.4 MB of source) is loaded on the first PDF summary instead of at app start-up,
+// and the escaped script text is reused for later documents.
+function scripts(){
+ if(!cachedScripts){
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const {PDFJS_MAIN,PDFJS_WORKER}=require('./pdf-generated') as PdfAssets;
+  cachedScripts={main:safeScript(PDFJS_MAIN),worker:safeScript(JSON.stringify(PDFJS_WORKER))};
+ }
+ return cachedScripts;
+}
 /** PDF.js runs inside an offline, restricted WebView, requesting small file ranges from native Expo FileSystem. */
 export function pdfTextHtml(size:number):string{
- const worker=safeScript(JSON.stringify(PDFJS_WORKER));
+ const {main,worker}=scripts();
  return `<!doctype html><html><head><meta charset="UTF-8">
  <meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline' blob: data:;worker-src blob:;style-src 'unsafe-inline'"></head>
- <body><script>${safeScript(PDFJS_MAIN)}</script><script>
+ <body><script>${main}</script><script>
  (function(){
    let transport=null;
    const emit=(data)=>window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(data));
