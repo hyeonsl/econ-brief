@@ -18,7 +18,7 @@ export const DEFAULT_PREFS:Prefs={
  feedChannels:{worldbank:['working','country','development'],bok:['issue','outlook','research'],bis:['research'],fed:['feds','ifdp','notes'],ecb:['research','bulletin'],boc:['working','notes','discussion','outlook'],rba:['research','bulletin','stability','outlook'],snb:['research','reports','quarterly']},
  keywords:['인플레이션','통화정책','inflation','monetary policy'],
  newsSources:[...DEFAULT_NEWS_SOURCES],
- aiProvider:'openai',aiModel:'gpt-4.1-mini',aiModels:{...AI_DEFAULT_MODELS},aiLanguage:'한국어',aiStyle:'핵심 3문장',aiCustomFormat:'', appearance:'dark',accentTone:'orange',language:'ko',showExcerpts:true,showThumbnails:true,textSize:'normal',webTextZoom:WEB_TEXT_ZOOM_DEFAULT
+ aiProvider:'openai',aiModel:'gpt-4.1-mini',aiModels:{...AI_DEFAULT_MODELS},aiLanguage:'한국어',aiStyle:'핵심 3문장',aiCustomFormat:'', appearance:'dark',accentTone:'ocean',language:'ko',showExcerpts:true,showThumbnails:true,textSize:'normal',webTextZoom:WEB_TEXT_ZOOM_DEFAULT
 };
 let dbPromise:Promise<SQLite.SQLiteDatabase>|undefined;
 export async function db(){

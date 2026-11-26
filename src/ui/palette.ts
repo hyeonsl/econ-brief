@@ -39,9 +39,9 @@ const themeSurfaces:Record<AccentTone,{dark:Partial<Palette>;light:Partial<Palet
  crimson:{dark:{background:'#1E1A1B',surface:'#282325',panel:'#352E30',border:'#484143',input:'#312B2D',accentFaint:'#403235'},light:{background:'#FCFBFB',surface:'#FAF6F6',panel:'#F1EAEA',border:'#E8DEDE',input:'#F7F1F1',accentFaint:'#F3E5E5'}},
  amber:{dark:{background:'#1D1C19',surface:'#272621',panel:'#34312B',border:'#46433C',input:'#302E28',accentFaint:'#403B2F'},light:{background:'#FCFCFA',surface:'#F9F8F4',panel:'#F2EFE6',border:'#E8E3D9',input:'#F6F4ED',accentFaint:'#F1EADD'}}
 };
-export function paletteFor(appearance:Appearance,systemDark:boolean,tone:AccentTone='orange'):Palette{
+export function paletteFor(appearance:Appearance,systemDark:boolean,tone:AccentTone='ocean'):Palette{
  const dark=appearance==='dark'||(appearance==='system'&&systemDark);
- const selected=ACCENT_OPTIONS.find(item=>item.id===tone)||ACCENT_OPTIONS[0];
+ const selected=ACCENT_OPTIONS.find(item=>item.id===tone)||ACCENT_OPTIONS.find(item=>item.id==='ocean')!;
  const surfaces=themeSurfaces[selected.id][dark?'dark':'light'];
  return {...(dark?baseDark:baseLight),...surfaces,accent:dark?selected.dark:selected.light,accentFaint:surfaces.accentFaint||(dark?'#34373B':'#F0F2F2')};
 }

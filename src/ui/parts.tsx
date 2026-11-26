@@ -53,13 +53,13 @@ export function KeyValueLabel({title,description,p}: {title:string;description?:
  return <View style={{paddingTop:18,paddingBottom:13}}><Text style={{fontSize:15,fontWeight:'700',color:p.text}}>{title}</Text>{description?<Text style={{fontSize:13,color:p.muted,lineHeight:20,marginTop:6}}>{description}</Text>:null}</View>;
 }
 
-export const FILTER_OVERLAY_HEIGHT=46;
+export const FILTER_OVERLAY_HEIGHT=51;
 export function RoundedFilterTabs({items,selected,onToggle,p}:{
  items:{id:string;label:string}[];selected:string[];onToggle:(id:string)=>void;p:Palette;
 }){
  if(!items.length)return null;
  return <View pointerEvents="box-none" style={{position:'absolute',top:0,left:0,right:0,zIndex:9,backgroundColor:'transparent'}}>
- <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{backgroundColor:'transparent'}} contentContainerStyle={{paddingHorizontal:16,paddingTop:8,paddingBottom:4,alignItems:'center',backgroundColor:'transparent'}}>
+ <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{backgroundColor:'transparent'}} contentContainerStyle={{paddingHorizontal:16,paddingTop:13,paddingBottom:4,alignItems:'center',backgroundColor:'transparent'}}>
  {items.map(item=>{
   const chosen=selected.includes(item.id);
   return <Pressable key={item.id} accessibilityRole="checkbox" accessibilityState={{checked:chosen}} onPress={()=>onToggle(item.id)}

@@ -240,11 +240,12 @@ export default function EconBrief(){
   const token=++readerRequest.current;
   cancelSummary();
   if(isNewsArticle(a)){
-   setDetail(null);setReader({article:a,original:null,mode:'web'});
+   setReader({article:a,original:null,mode:'web'});
    return;
   }
+  // Keep the publication detail mounted underneath the reader, so Back restores it.
+  // For a direct Home/Feed/News list opening, detail is already null.
   setReader({article:a,original:null,mode:'loading'});
-  setDetail(null);
   let cached:OfflineOriginal|null=null;
   try{
    cached=await getOfflineOriginal(a.id);
@@ -593,7 +594,6 @@ export default function EconBrief(){
  const overlay=reader?<OriginalReader article={reader.article} original={reader.original} mode={reader.mode} p={p} locale={lang}
     textZoom={prefs.webTextZoom} onTextZoom={webTextZoom=>updatePrefs({webTextZoom})}
     bookmarked={savedSet.has(reader.article.id)} onBookmark={()=>void toggleSaved(reader.article.id)}
-    onOpenAbstract={()=>{readerRequest.current+=1;setReader(null);void openDetail(reader.article);}}
     onBack={()=>{readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}
     onOpenPdf={()=>{readerRequest.current+=1;setReader(current=>current?.original?.kind==='pdf'?{...current,mode:'offline'}:current);}}/>
   :detail?detailScreen:null;

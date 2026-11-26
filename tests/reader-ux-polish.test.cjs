@@ -22,8 +22,8 @@ test('News articles always open original WebView even with abstract-first prefer
 });
 test('Home, News and Feed publication filters use compact inset and first-row padding',()=>{
  const parts=read('src/ui/parts.tsx'),list=read('src/ui/article-list.tsx'),row=read('src/ui/article-row.tsx'),app=read('src/app/index.tsx');
- assert.match(parts,/FILTER_OVERLAY_HEIGHT=46/);
- assert.match(parts,/contentContainerStyle=\{\{paddingHorizontal:16,paddingTop:8,paddingBottom:4/);
+ assert.match(parts,/FILTER_OVERLAY_HEIGHT=51/);
+ assert.match(parts,/contentContainerStyle=\{\{paddingHorizontal:16,paddingTop:13,paddingBottom:4/);
  assert.match(row,/compactTop\?8:featured\?23:19/);
  assert.match(list,/compactTop=\{topInset>0&&index===0\}/);
  assert.equal((app.match(/FILTER_OVERLAY_HEIGHT/g)||[]).length>=4,true);
