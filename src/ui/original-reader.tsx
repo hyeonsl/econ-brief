@@ -55,9 +55,9 @@ const PDF_ORIENTATION_CYCLE=[
  ScreenOrientation.OrientationLock.LANDSCAPE_RIGHT
 ] as const;
 type ReaderMode='offline'|'web'|'loading';
-export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb,onOpenPdf,onBookmark,bookmarked,textZoom:requestedZoom,onTextZoom}:{
+export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb,onOpenPdf,onAiSummary,onBookmark,bookmarked,textZoom:requestedZoom,onTextZoom}:{
  article:Article;original:OfflineOriginal|null;p:Palette;locale:Locale;mode?:ReaderMode;
- onBack:()=>void;onOpenWeb:()=>void;onOpenPdf:()=>void;onBookmark:()=>void;bookmarked:boolean;
+ onBack:()=>void;onOpenWeb:()=>void;onOpenPdf:()=>void;onAiSummary:()=>void;onBookmark:()=>void;bookmarked:boolean;
  textZoom:number;onTextZoom:(zoom:number)=>void;
 }){
  const english=locale==='en';
@@ -120,6 +120,10 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
  return <View style={{flex:1,backgroundColor:p.background}}>
   <TopBar title={pdf?'PDF':english?'Original document':'원문 읽기'} p={p} onBack={onBack} locale={locale}
    action={<View style={{flexDirection:'row',alignItems:'center'}}>
+    <Pressable accessibilityRole="button" accessibilityLabel={english?'Generate AI summary':'AI 요약 생성'} onPress={onAiSummary}
+     style={{minWidth:48,height:44,alignItems:'center',justifyContent:'center'}}>
+     <Feather name="cpu" size={19} color={p.accent}/><Text style={{fontSize:10,fontWeight:'800',color:p.accent}}>AI</Text>
+    </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={english?(bookmarked?'Remove bookmark':'Bookmark and save original'):(bookmarked?'북마크 해제':'북마크 및 원문 저장')} onPress={onBookmark}
      style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Ionicons name={bookmarked?'bookmark':'bookmark-outline'} size={20} color={bookmarked?p.accent:p.text}/></Pressable>
     {mode!=='web'?<Pressable accessibilityRole="button" accessibilityLabel={english?'Open official website':'공식 웹사이트 열기'} onPress={onOpenWeb}

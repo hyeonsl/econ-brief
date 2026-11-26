@@ -64,9 +64,9 @@ test('Back button and Android hardware back both close reader first then detail,
  const end=main.indexOf('useEffect(',start);
  assert.ok(start>=0&&end>start);
  const back=main.slice(start,end);
- assert.match(back,/if\(reader\)\{readerRequest\.current\+=1;setReader\(null\);return;\}/);
+ assert.match(back,/if\(reader\)\{cancelSummary\(\);summarySheetRequest\.current\+=1;setSummarySheet\(false\);readerRequest\.current\+=1;setReader\(null\);return;\}/);
  assert.match(back,/if\(detail\)\{cancelSummary\(\);setDetail\(null\);return;\}/);
- assert.match(main,/onBack=\{\(\)=>\{readerRequest\.current\+=1;setReader\(null\);\}\}/);
+ assert.match(main,/onBack=\{\(\)=>\{cancelSummary\(\);summarySheetRequest\.current\+=1;setSummarySheet\(false\);readerRequest\.current\+=1;setReader\(null\);\}\}/);
  assert.match(main,/if\(reader\|\|detail\|\|page!=='main'\|\|tab!=='home'\)\{goBack\(\);return true;\}/);
  assert.match(main,/View style=\{\[StyleSheet\.absoluteFill,\{backgroundColor:p\.background\}\]\}/);
  assert.doesNotMatch(main,/onOpenAbstract/);

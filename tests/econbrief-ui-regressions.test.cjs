@@ -40,6 +40,6 @@ test('App text size preference scales all native text proportionally',()=>{
  }
  assert.match(rootSource,/<TextScaleProvider size=\{prefs\.textSize\}>/);
  assert.match(rootSource,/label:tr\('today'\)/);
- assert.match(fs.readFileSync(path.join(root,'src/lib/i18n.ts'),'utf8'),/today:\['Recent','Recent'\]/);
+ assert.match(fs.readFileSync(path.join(root,'src/lib/i18n.ts'),'utf8'),/today:\['최근','Recent'\]/);
  assert.match(rootSource,/name="sliders" label=\{tr\('feedSettings'\)\}/);
 });

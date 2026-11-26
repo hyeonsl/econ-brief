@@ -13,8 +13,11 @@ export function buildVisionRequest(provider:AIProvider,key:string,model:string,s
  const ctype={'Content-Type':'application/json'};
  if(provider==='openai'){
   const content:any[]=[{type:'input_text',text:input.prompt}];
-  if(input.pdf)content.push({type:'input_file',filename:'publication.pdf',...(input.pdf.data?
-   {file_data:'data:application/pdf;base64,'+input.pdf.data}:{file_url:input.pdf.sourceUrl})});
+  // The Responses API accepts filename with inline file_data, but URL file inputs
+  // must omit filename: the server rejects it as a mutually exclusive file reference.
+  if(input.pdf)content.push(input.pdf.data?
+   {type:'input_file',filename:'publication.pdf',file_data:'data:application/pdf;base64,'+input.pdf.data}:
+   {type:'input_file',file_url:input.pdf.sourceUrl});
   for(const img of images)content.push({type:'input_text',text:'Figure caption: '+img.caption},
    {type:'input_image',image_url:'data:'+img.mimeType+';base64,'+img.data,detail:'high'});
   return {url:'https://api.openai.com/v1/responses',headers:{...ctype,Authorization:'Bearer '+key.trim()},

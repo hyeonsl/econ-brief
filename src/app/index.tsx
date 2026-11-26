@@ -26,6 +26,7 @@ import {CustomizeSections} from '../ui/customize';
 import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSettings} from '../ui/settings';
 import {getOfflineOriginal,saveOfflineOriginal,findPublicationPdf,offlineFile,type OfflineOriginal} from '../lib/offline-originals';
 import {OriginalReader} from '../ui/original-reader';
+import {AiSummarySheet} from '../ui/ai-summary-sheet';
 import {CustomizeNewsSections} from '../ui/customize-news';
 import {resolveSummaryFormat,summaryFormatCacheId,CUSTOM_SUMMARY_FORMAT} from '../lib/summary-format';
 
@@ -84,7 +85,10 @@ export default function EconBrief(){
  const [aiBusy,setAiBusy]=useState(false);
  const [aiStatus,setAiStatus]=useState('');
  const [summary,setSummary]=useState('');
- const [sourcePreview,setSourcePreview]=useState('');
+ const [summaryForId,setSummaryForId]=useState<string|null>(null);
+ const [summarySheet,setSummarySheet]=useState(false);
+ const [summarySheetArticle,setSummarySheetArticle]=useState<Article|null>(null);
+ const summarySheetRequest=useRef(0);
  const preparedSource=useRef<{id:string;source:FullTextSource}|null>(null);
  const [pdfJob,setPdfJob]=useState<{original:OfflineOriginal;token:number}|null>(null);
  const summaryToken=useRef(0);
@@ -201,7 +205,7 @@ export default function EconBrief(){
  const navigate=(next:Page)=>{setBackStack(s=>[...s,page]);setPage(next);};
  const openSearch=(scope:'home'|'news')=>{setSearch('');setSearchScope(scope);navigate('search');};
  const goBack=()=>{
-  if(reader){readerRequest.current+=1;setReader(null);return;}
+  if(reader){cancelSummary();summarySheetRequest.current+=1;setSummarySheet(false);readerRequest.current+=1;setReader(null);return;}
   if(detail){cancelSummary();setDetail(null);return;}
   if(page!=='main'){setPage(backStack[backStack.length-1]||'main');setBackStack(s=>s.slice(0,-1));return;}
   if(tab!=='home'){setTab('home');return;}
@@ -214,7 +218,7 @@ export default function EconBrief(){
   });
   return()=>sub.remove();
  },[reader,detail,page,tab,backStack]);
- const switchTab=(next:Tab)=>{cancelSummary();readerRequest.current+=1;setTab(next);setPage('main');setBackStack([]);setDetail(null);setReader(null);expandHeader();};
+ const switchTab=(next:Tab)=>{cancelSummary();summarySheetRequest.current+=1;setSummarySheet(false);readerRequest.current+=1;setTab(next);setPage('main');setBackStack([]);setDetail(null);setReader(null);expandHeader();};
  const ensureOriginal=(a:Article):Promise<OfflineOriginal>=>saveOfflineOriginal(a);
  const toggleSaved=async(id:string)=>{
   const next=!saved.includes(id);
@@ -229,7 +233,7 @@ export default function EconBrief(){
  };
  const fullTextCacheModel=()=>['visual-v2',prefs.aiModel.trim()||AI_DEFAULT_MODELS[prefs.aiProvider],prefs.aiLanguage,summaryFormatCacheId(prefs.aiStyle,prefs.aiCustomFormat)].join(':');
  const openDetail=async(a:Article)=>{
-  cancelSummary();preparedSource.current=null;setSourcePreview('');setDetail(a);setSummary('');
+  cancelSummary();preparedSource.current=null;setDetail(a);setSummary('');setSummaryForId(a.id);
   const token=summaryToken.current;
   try{
    const cached=await readSummary(a.id,prefs.aiProvider,fullTextCacheModel());
@@ -237,6 +241,7 @@ export default function EconBrief(){
   }catch{}
  };
  const openPublication=async(a:Article)=>{
+  summarySheetRequest.current+=1;
   const token=++readerRequest.current;
   cancelSummary();
   if(isNewsArticle(a)){
@@ -371,30 +376,18 @@ export default function EconBrief(){
   preparedSource.current={id:article.id,source};
   return source;
  };
- const previewOriginalText=async()=>{
-  if(!detail||aiBusy)return;
-  cancelSummary();
-  const token=summaryToken.current;
-  setAiBusy(true);setAiStatus(tr('aiFetchingOriginal'));
-  try{
-   const original=await loadOriginalText(detail,token);
-   if(token!==summaryToken.current)return;
-   const pages=original.kind==='pdf'?' ('+(original.readPages||0)+'/'+(original.totalPages||0)+' p.)':'';
-   setSourcePreview(tr('aiPreviewFound',{count:original.text.length})+pages+
-    (original.partial?tr('aiPartialLabel'):'')+'\n\n'+original.text.slice(0,800));
-  }catch(e){if(token===summaryToken.current)Alert.alert(tr('aiError'),String(e instanceof Error?e.message:e));}
-  finally{if(token===summaryToken.current){setPdfJob(null);pendingExtraction.current=null;setAiBusy(false);setAiStatus('');}}
- };
- const summaryAction=async()=>{
-  if(!detail||aiBusy)return;
+ const summaryAction=async(articleOverride?:Article)=>{
+  const article=articleOverride||detail;
+  if(!article||aiBusy)return;
   if(!apiKey.trim()){Alert.alert(tr('aiKeyNeeded'),tr('aiProviderKeyMissing'));return;}
   let summaryStyle:string;
   try{summaryStyle=resolveSummaryFormat(prefs.aiStyle,prefs.aiCustomFormat);}catch{Alert.alert(tr('summaryFormat'),tr('summaryCustomRequired'));return;}
   cancelSummary();
+  setSummaryForId(article.id);
+  setSummary('');
   const token=summaryToken.current;
   const controller=new AbortController();
   summaryAbort.current=controller;setAiBusy(true);setAiStatus(tr('aiFetchingOriginal'));
-  const article=detail;
   try{
    const provider=prefs.aiProvider,model=prefs.aiModel.trim()||AI_DEFAULT_MODELS[provider];
    const original=await ensureOriginal(article);
@@ -479,6 +472,21 @@ export default function EconBrief(){
    if(token===summaryToken.current){setPdfJob(null);pendingExtraction.current=null;
     summaryAbort.current=null;setAiBusy(false);setAiStatus('');}
   }
+ };
+ const openReaderSummary=async()=>{
+  if(!reader)return;
+  const article=reader.article;
+  const request=++summarySheetRequest.current;
+  setSummarySheetArticle(article);
+  setSummarySheet(true);
+  if(summaryForId===article.id&&(summary.trim()||aiBusy))return;
+  setSummaryForId(article.id);setSummary('');
+  try{
+   const cached=await readSummary(article.id,prefs.aiProvider,fullTextCacheModel());
+   if(request!==summarySheetRequest.current)return;
+   if(cached){setSummary(cached);return;}
+  }catch{}
+  if(request===summarySheetRequest.current)void summaryAction(article);
  };
  const warning=errors.length?<Pressable onPress={()=>Alert.alert(tr('sourceError'),errors.join('\n').slice(0,2500))} style={{paddingHorizontal:20,paddingVertical:9,backgroundColor:p.accentFaint}}><Text style={{fontSize:12,color:p.accent}}>{tr('sourceErrorShort',{count:errors.length})}</Text></Pressable>:null;
 
@@ -581,10 +589,8 @@ export default function EconBrief(){
     <Text style={{fontSize:12,lineHeight:20,color:p.muted,marginVertical:12}}>{tr('aiExcerptNotice')}</Text>
     <Text style={{fontSize:12,lineHeight:19,color:p.muted,marginBottom:8}}>{tr('aiReadingLimit')}</Text>
     {aiStatus?<Text style={{fontSize:13,fontWeight:'600',color:p.accent,marginVertical:8}}>{aiStatus}</Text>:null}
-    {sourcePreview?<Text selectable style={{fontSize:12,lineHeight:20,color:p.muted,marginVertical:9}}>{sourcePreview}</Text>:null}
-    <Pressable onPress={aiBusy?cancelSummary:previewOriginalText} style={{marginBottom:10,paddingVertical:12,borderRadius:9,borderWidth:1,borderColor:p.border,alignItems:'center'}}><Text style={{fontWeight:'700',color:p.text}}>{tr(aiBusy?'aiCancel':'aiPreview')}</Text></Pressable>
-    {summary?<Text selectable style={{fontSize:15,lineHeight:24,color:p.text,marginVertical:16}}>{summary}</Text>:null}
-    <Pressable onPress={aiBusy?cancelSummary:summaryAction} style={{paddingVertical:14,borderRadius:9,backgroundColor:p.accent,alignItems:'center'}}><Text style={{fontWeight:'800',color:p.onAccent}}>{tr(aiBusy?'aiCancel':summary?'aiAgain':'aiGenerate')}</Text></Pressable>
+        {summary?<Text selectable style={{fontSize:15,lineHeight:24,color:p.text,marginVertical:16}}>{summary}</Text>:null}
+    <Pressable onPress={aiBusy?cancelSummary:()=>void summaryAction()} style={{paddingVertical:14,borderRadius:9,backgroundColor:p.accent,alignItems:'center'}}><Text style={{fontWeight:'800',color:p.onAccent}}>{tr(aiBusy?'aiCancel':summary?'aiAgain':'aiGenerate')}</Text></Pressable>
    </View>
   </ScrollView>
  </View>:null;
@@ -594,7 +600,8 @@ export default function EconBrief(){
  const overlay=reader?<OriginalReader article={reader.article} original={reader.original} mode={reader.mode} p={p} locale={lang}
     textZoom={prefs.webTextZoom} onTextZoom={webTextZoom=>updatePrefs({webTextZoom})}
     bookmarked={savedSet.has(reader.article.id)} onBookmark={()=>void toggleSaved(reader.article.id)}
-    onBack={()=>{readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}
+    onAiSummary={()=>void openReaderSummary()}
+    onBack={()=>{cancelSummary();summarySheetRequest.current+=1;setSummarySheet(false);readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}
     onOpenPdf={()=>{readerRequest.current+=1;setReader(current=>current?.original?.kind==='pdf'?{...current,mode:'offline'}:current);}}/>
   :detail?detailScreen:null;
  const content=()=>{
@@ -647,6 +654,14 @@ export default function EconBrief(){
   <CustomizeSections p={p} locale={lang} visible={sheet} selected={prefs.homeOrder.filter(id=>prefs.agencies.includes(id))}
    onChange={order=>{updatePrefs({homeOrder:order,agencies:order});if(homeAgency!=='today'&&!order.includes(homeAgency))setHomeAgency('today');}}
    onClose={()=>{setSheet(false);void refresh(prefs);}}/>
+  <AiSummarySheet visible={summarySheet&&!!summarySheetArticle} p={p} locale={lang}
+   title={summarySheetArticle?.title||''}
+   summary={summaryForId===summarySheetArticle?.id?summary:''}
+   status={summaryForId===summarySheetArticle?.id?aiStatus:''}
+   busy={summaryForId===summarySheetArticle?.id&&aiBusy}
+   onClose={()=>{summarySheetRequest.current+=1;setSummarySheet(false);}}
+   onGenerate={()=>{if(summarySheetArticle)void summaryAction(summarySheetArticle);}}
+   onCancel={cancelSummary}/>
   <CustomizeNewsSections p={p} locale={lang} visible={newsSheet} selected={prefs.newsSources}
    onChange={order=>{updatePrefs({newsSources:order});}}
    onClose={()=>{setNewsSheet(false);void refreshNews(prefs);}}/>
