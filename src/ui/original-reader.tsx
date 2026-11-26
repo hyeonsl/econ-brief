@@ -11,9 +11,6 @@ import {Feather,Ionicons} from '@expo/vector-icons';
 import {FileMode} from 'expo-file-system';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import type {Article} from '../lib/sources';
-import type {Prefs} from '../lib/storage';
-import {validSiteHostname,webReaderOptions} from '../lib/web-reader-policy';
-import {webReaderInjectedScript} from '../lib/web-reader-script';
 import type {OfflineOriginal} from '../lib/offline-originals';
 import {offlineFile} from '../lib/offline-originals';
 import {pdfViewerHtml} from '../lib/pdf-viewer-html';
@@ -58,29 +55,17 @@ const PDF_ORIENTATION_CYCLE=[
  ScreenOrientation.OrientationLock.LANDSCAPE_RIGHT
 ] as const;
 type ReaderMode='offline'|'web'|'loading';
-export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb,onOpenPdf,onOpenAbstract,onBookmark,bookmarked,textZoom:requestedZoom,onTextZoom,webSettings,onToggleSiteAdBlock}:{
+export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb,onOpenPdf,onOpenAbstract,onBookmark,bookmarked,textZoom:requestedZoom,onTextZoom}:{
  article:Article;original:OfflineOriginal|null;p:Palette;locale:Locale;mode?:ReaderMode;
  onBack:()=>void;onOpenWeb:()=>void;onOpenPdf:()=>void;onOpenAbstract:()=>void;onBookmark:()=>void;bookmarked:boolean;
  textZoom:number;onTextZoom:(zoom:number)=>void;
- webSettings:Pick<Prefs,'webAdBlockEnabled'|'webAdBlockExceptions'|'webPinchZoomEnabled'|'webImageZoomEnabled'|'webChartZoomEnabled'>;
- onToggleSiteAdBlock:(hostname:string)=>void;
 }){
  const english=locale==='en';
  const textZoom=clampWebTextZoom(requestedZoom);
  const websiteUrl=officialWebpageUrl(article);
- const [currentWebUrl,setCurrentWebUrl]=useState(websiteUrl);
- useEffect(()=>{setCurrentWebUrl(websiteUrl);},[websiteUrl]);
- const webHost=validSiteHostname(currentWebUrl);
- const webOptions=useMemo(()=>webReaderOptions(webSettings,currentWebUrl),[webSettings,currentWebUrl]);
- const injectedReader=useMemo(()=>webReaderInjectedScript(webOptions),[webOptions]);
- const initialReader=useMemo(()=>webReaderInjectedScript(webReaderOptions(webSettings,websiteUrl)),[webSettings,websiteUrl]);
  const pdfRef=useRef<ReaderWebHandle|null>(null);
  const webRef=useRef<ReaderWebHandle|null>(null);
  const [webHistory,setWebHistory]=useState({canGoBack:false,canGoForward:false});
- const [webInjected,setWebInjected]=useState(false);
- useEffect(()=>{setWebInjected(false);},[websiteUrl]);
- // Keep advertisement preferences and image viewer behavior current without losing web history.
- useEffect(()=>{if(mode==='web')webRef.current?.injectJavaScript(injectedReader);},[injectedReader,mode]);
  // Android scales page text natively (textZoom prop); other platforms get a CSS fallback.
  useEffect(()=>{if(Platform.OS!=='android'&&mode==='web')webRef.current?.injectJavaScript(webTextZoomScript(textZoom));},[textZoom,mode]);
  const [text,setText]=useState('');
@@ -126,11 +111,11 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
   }catch(e){pdfRef.current?.injectJavaScript('window.receivePdfError('+JSON.stringify(String(e))+');true;');}
  },[original?.filename,original?.size]);
  const webAllowed=(url:string)=>url==='about:blank'||url.startsWith('https://');
- const siteLabel=useMemo(()=>{try{return new URL(currentWebUrl).hostname.replace(/^www\./,'');}catch{return english?'Website':'웹사이트';}},[currentWebUrl,english]);
- const utilityButton=(name:React.ComponentProps<typeof Feather>['name'],label:string,onPress:()=>void,disabled=false,color=p.text)=>
+ const siteLabel=useMemo(()=>{try{return new URL(websiteUrl).hostname.replace(/^www\./,'');}catch{return english?'Website':'웹사이트';}},[websiteUrl,english]);
+ const utilityButton=(name:React.ComponentProps<typeof Feather>['name'],label:string,onPress:()=>void,disabled=false)=>
   <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress}
    style={{height:32,minWidth:36,borderWidth:1,borderColor:p.border,borderRadius:6,alignItems:'center',justifyContent:'center',opacity:disabled?0.35:1}}>
-   <Feather name={name} color={color} size={17}/>
+   <Feather name={name} color={p.text} size={17}/>
   </Pressable>;
  return <View style={{flex:1,backgroundColor:p.background}}>
   <TopBar title={pdf?'PDF':english?'Original document':'원문 읽기'} p={p} onBack={onBack} locale={locale}
@@ -159,20 +144,11 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
     <Text numberOfLines={1} style={{fontSize:12,color:p.muted,flex:1,textAlign:'center'}}>{siteLabel}</Text>
     {utilityButton('chevron-right',english?'Web forward':'웹 앞으로',()=>webRef.current?.goForward(),!webHistory.canGoForward)}
     <TextZoomControl zoom={textZoom} onChange={onTextZoom} p={p} locale={locale}/>
-    {utilityButton(webOptions.blockAds?'shield':'shield-off',
-     !webSettings.webAdBlockEnabled?t(locale,'webAdBlockSiteGlobalOff'):t(locale,webOptions.blockAds?'webAdBlockSiteOn':'webAdBlockSiteOff'),
-     ()=>{if(webHost){onToggleSiteAdBlock(webHost);webRef.current?.reload();}},
-     !webHost||!webSettings.webAdBlockEnabled,webInjected&&webOptions.blockAds?p.accent:p.text)}
     {utilityButton('refresh-cw',english?'Reload webpage':'웹페이지 새로고침',()=>webRef.current?.reload())}
    </View>
    {safeDocumentUrl(websiteUrl)?<WebView ref={webRef} source={{uri:websiteUrl}} textZoom={textZoom}
-    setBuiltInZoomControls={webSettings.webPinchZoomEnabled} setDisplayZoomControls={false} scalesPageToFit={true}
-    injectedJavaScriptBeforeContentLoaded={initialReader}
-    injectedJavaScript={initialReader}
-    originWhitelist={['https://*']} onShouldStartLoadWithRequest={request=>webAllowed(request.url)}
-    onNavigationStateChange={state=>{setWebHistory({canGoBack:state.canGoBack,canGoForward:state.canGoForward});setCurrentWebUrl(state.url);}}
-    onMessage={event=>{if(event.nativeEvent.data==='econbrief-reader-ready')setWebInjected(true);}}
-    onLoadEnd={()=>{webRef.current?.injectJavaScript(injectedReader);if(Platform.OS!=='android')webRef.current?.injectJavaScript(webTextZoomScript(textZoom));}}
+    injectedJavaScript={Platform.OS==='android'?undefined:webTextZoomScript(textZoom)} originWhitelist={['https://*']} onShouldStartLoadWithRequest={request=>webAllowed(request.url)}
+    onNavigationStateChange={state=>setWebHistory({canGoBack:state.canGoBack,canGoForward:state.canGoForward})}
     onError={event=>setError(event.nativeEvent.description)} onHttpError={event=>setError('HTTP '+event.nativeEvent.statusCode)}
     javaScriptEnabled={true} style={{flex:1,backgroundColor:p.background}}/>:null}
   </View>:pdf&&original?<View style={{flex:1}}>

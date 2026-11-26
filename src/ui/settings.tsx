@@ -154,35 +154,6 @@ export function PreferenceSettings({prefs,p,onBack,onUpdate}: {prefs:Prefs;p:Pal
  {WEB_TEXT_ZOOM_PRESETS.map(zoom=><ChoiceChip key={zoom} label={zoom+'%'} chosen={prefs.webTextZoom===zoom} p={p} onPress={()=>onUpdate({webTextZoom:zoom})}/>)}
  </View>
  <Divider p={p}/>
- <Divider p={p}/>
- <KeyValueLabel title={t(lang,'webAdBlock')} description={t(lang,'webAdBlockHelp')} p={p}/>
- <View style={{minHeight:46,flexDirection:'row',justifyContent:'flex-end',alignItems:'center',marginBottom:8}}>
-  <Switch accessibilityLabel={t(lang,'webAdBlock')} value={prefs.webAdBlockEnabled} onValueChange={v=>onUpdate({webAdBlockEnabled:v})}
-   thumbColor="#FFF" trackColor={{true:p.accent,false:p.panel}}/>
- </View>
- {prefs.webAdBlockExceptions.length>0?<View style={{marginBottom:14}}>
-  <Text style={{fontSize:12,color:p.muted,marginBottom:8}}>{t(lang,'webAdBlockExceptions')+': '+prefs.webAdBlockExceptions.join(', ')}</Text>
-  <Pressable accessibilityRole="button" accessibilityLabel={t(lang,'webAdBlockReset')}
-   onPress={()=>onUpdate({webAdBlockExceptions:[]})} style={{paddingVertical:9,alignSelf:'flex-start'}}>
-   <Text style={{color:p.accent,fontWeight:'700'}}>{t(lang,'webAdBlockReset')}</Text>
-  </Pressable>
- </View>:null}
- <Divider p={p}/>
- {([
-  ['webPinchZoomEnabled','webPinchZoom','webPinchZoomHelp'],
-  ['webImageZoomEnabled','webImageZoom','webImageZoomHelp'],
-  ['webChartZoomEnabled','webChartZoom','webChartZoomHelp']
- ] as const).map(([id,title,help])=><View key={id}>
-  <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:76,gap:16}}>
-   <View style={{flex:1}}>
-    <Text style={{fontSize:15,fontWeight:'700',color:p.text}}>{t(lang,title)}</Text>
-    <Text style={{fontSize:12,color:p.muted,lineHeight:19,marginTop:5}}>{t(lang,help)}</Text>
-   </View>
-   <Switch accessibilityLabel={t(lang,title)} value={prefs[id]} onValueChange={v=>onUpdate({[id]:v})}
-    thumbColor="#FFF" trackColor={{true:p.accent,false:p.panel}}/>
-  </View>
-  <Divider p={p}/>
- </View>)}
  <KeyValueLabel title={t(lang,'offline')} description={t(lang,'offlineHelp')} p={p}/>
  </ScrollView>
  </>;

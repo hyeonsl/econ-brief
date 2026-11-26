@@ -592,11 +592,6 @@ export default function EconBrief(){
  // the list mounted at the same scroll position (no remount or re-render of hundreds of rows).
  const overlay=reader?<OriginalReader article={reader.article} original={reader.original} mode={reader.mode} p={p} locale={lang}
     textZoom={prefs.webTextZoom} onTextZoom={webTextZoom=>updatePrefs({webTextZoom})}
-    webSettings={prefs} onToggleSiteAdBlock={hostname=>{
-     const excluded=new Set(prefs.webAdBlockExceptions);
-     if(excluded.has(hostname))excluded.delete(hostname);else excluded.add(hostname);
-     updatePrefs({webAdBlockExceptions:[...excluded]});
-    }}
     bookmarked={savedSet.has(reader.article.id)} onBookmark={()=>void toggleSaved(reader.article.id)}
     onOpenAbstract={()=>{readerRequest.current+=1;setReader(null);void openDetail(reader.article);}}
     onBack={()=>{readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}

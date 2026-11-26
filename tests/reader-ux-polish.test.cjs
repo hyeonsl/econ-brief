@@ -33,7 +33,7 @@ test('Web reader toolbar matches 40px PDF tool strip and provides browser naviga
  const html=read('src/lib/pdf-viewer-html.ts');
  assert.match(html,/#tools\{.*height:40px/);
  assert.match(native,/height:40,flexDirection:'row',alignItems:'center'/);
- assert.match(native,/onNavigationStateChange=\{state=>\{setWebHistory/);
+ assert.match(native,/onNavigationStateChange=\{state=>setWebHistory/);
  for(const method of ['goBack','goForward','reload'])assert.match(native,new RegExp("webRef\\.current\\?\\."+method+"\\(\\)"));
  assert.match(native,/<TextZoomControl zoom=\{textZoom\}/);
 });
