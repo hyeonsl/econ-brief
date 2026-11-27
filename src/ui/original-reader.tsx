@@ -7,7 +7,7 @@ import type {AndroidWebViewProps} from 'react-native-webview/lib/WebViewTypes';
 // currently reduces platform-specific WebView props to never. Use Android props.
 type ReaderWebHandle={injectJavaScript:(script:string)=>void;goBack:()=>void;goForward:()=>void;reload:()=>void};
 const WebView=NativeWebView as unknown as React.ForwardRefExoticComponent<AndroidWebViewProps & React.RefAttributes<ReaderWebHandle>>;
-import {Feather,Ionicons} from '@expo/vector-icons';
+import {Feather,Ionicons,MaterialCommunityIcons} from '@expo/vector-icons';
 import {FileMode} from 'expo-file-system';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import type {Article} from '../lib/sources';
@@ -55,9 +55,9 @@ const PDF_ORIENTATION_CYCLE=[
  ScreenOrientation.OrientationLock.LANDSCAPE_RIGHT
 ] as const;
 type ReaderMode='offline'|'web'|'loading';
-export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb,onOpenPdf,onAiSummary,onBookmark,bookmarked,textZoom:requestedZoom,onTextZoom}:{
+export function OriginalReader({article,original,p,locale,mode='offline',onBack,onOpenWeb,onOpenPdf,onAiSummary,onBookmark,onShare,bookmarked,textZoom:requestedZoom,onTextZoom}:{
  article:Article;original:OfflineOriginal|null;p:Palette;locale:Locale;mode?:ReaderMode;
- onBack:()=>void;onOpenWeb:()=>void;onOpenPdf:()=>void;onAiSummary:()=>void;onBookmark:()=>void;bookmarked:boolean;
+ onBack:()=>void;onOpenWeb:()=>void;onOpenPdf:()=>void;onAiSummary:()=>void;onBookmark:()=>void;onShare:()=>void;bookmarked:boolean;
  textZoom:number;onTextZoom:(zoom:number)=>void;
 }){
  const english=locale==='en';
@@ -122,18 +122,22 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
    action={<View style={{flexDirection:'row',alignItems:'center'}}>
     <Pressable accessibilityRole="button" accessibilityLabel={english?'Generate AI summary':'AI 요약 생성'} onPress={onAiSummary}
      style={{minWidth:48,height:44,alignItems:'center',justifyContent:'center'}}>
-     <Feather name="cpu" size={19} color={p.accent}/><Text style={{fontSize:10,fontWeight:'800',color:p.accent}}>AI</Text>
+     <MaterialCommunityIcons name="star-four-points-outline" size={24} color={p.text}/>
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={english?(bookmarked?'Remove bookmark':'Bookmark and save original'):(bookmarked?'북마크 해제':'북마크 및 원문 저장')} onPress={onBookmark}
      style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Ionicons name={bookmarked?'bookmark':'bookmark-outline'} size={20} color={bookmarked?p.accent:p.text}/></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={t(locale,'sharePublication')} onPress={onShare}
+     style={{width:40,height:44,alignItems:'center',justifyContent:'center'}}>
+     <Feather name="share-2" size={19} color={p.text}/>
+    </Pressable>
     {mode!=='web'?<Pressable accessibilityRole="button" accessibilityLabel={english?'Open official website':'공식 웹사이트 열기'} onPress={onOpenWeb}
      style={{minWidth:48,height:44,alignItems:'center',justifyContent:'center',gap:0}}>
-     <Feather name="globe" size={19} color={p.accent}/><Text style={{fontSize:10,fontWeight:'800',color:p.accent}}>Web</Text>
+     <Feather name="globe" size={19} color={p.text}/><Text style={{fontSize:10,fontWeight:'800',color:p.text}}>Web</Text>
     </Pressable>:null}
     {mode==='web'&&original?.kind==='pdf'?<Pressable accessibilityRole="button"
      accessibilityLabel={english?'Return to PDF reader':'PDF 뷰어로 돌아가기'} onPress={onOpenPdf}
      style={{minWidth:48,height:44,alignItems:'center',justifyContent:'center',gap:0}}>
-     <Feather name="file" size={19} color={p.accent}/><Text style={{fontSize:10,fontWeight:'800',color:p.accent}}>PDF</Text>
+     <Feather name="file" size={19} color={p.text}/><Text style={{fontSize:10,fontWeight:'800',color:p.text}}>PDF</Text>
     </Pressable>:null}
    </View>}/>
   {mode==='loading'?<View style={{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:22,gap:15}}>

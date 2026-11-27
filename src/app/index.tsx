@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Alert,Animated,Appearance,BackHandler,Platform,Pressable,ScrollView,StatusBar,StyleSheet,View,useColorScheme} from 'react-native';
+import {ActivityIndicator,Alert,Animated,Appearance,BackHandler,Platform,Pressable,ScrollView,Share,StatusBar,StyleSheet,View,useColorScheme} from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -27,6 +27,7 @@ import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSetting
 import {getOfflineOriginal,saveOfflineOriginal,findPublicationPdf,offlineFile,type OfflineOriginal} from '../lib/offline-originals';
 import {OriginalReader} from '../ui/original-reader';
 import {AiSummarySheet} from '../ui/ai-summary-sheet';
+import {publicationSharePayload} from '../lib/share-publication';
 import {CustomizeNewsSections} from '../ui/customize-news';
 import {resolveSummaryFormat,summaryFormatCacheId,CUSTOM_SUMMARY_FORMAT} from '../lib/summary-format';
 
@@ -281,12 +282,14 @@ export default function EconBrief(){
   }
  };
  const openOriginal=(a:Article)=>void openPublication(a);
- const moreOptions=(a:Article)=>{
-  Alert.alert(a.title,tr('itemMenu'),[
-   {text:saved.includes(a.id)?tr('cancelSave'):tr('bookmark'),onPress:()=>{void toggleSaved(a.id);}},
-   {text:tr('officialOpen'),onPress:()=>{void openOriginal(a);}},
-   {text:tr('close'),style:'cancel'}
-  ]);
+ const sharePublication=async(a:Article)=>{
+  const payload=publicationSharePayload(a);
+  if(!payload){Alert.alert(tr('shareFailed'),tr('officialUnavailable'));return;}
+  try{
+   await Share.share(Platform.OS==='ios'
+    ?{title:payload.title,message:payload.title,url:payload.url}
+    :{title:payload.title,message:payload.message});
+  }catch(e){Alert.alert(tr('shareFailed'),String(e instanceof Error?e.message:e));}
  };
  const savedSet=useMemo(()=>new Set(saved),[saved]);
  const subscribedHomeIds=useMemo(()=>prefs.homeOrder.filter(id=>prefs.agencies.includes(id)),[prefs.homeOrder,prefs.agencies]);
@@ -329,18 +332,20 @@ export default function EconBrief(){
  },[items,newsItems,prefs.newsSources,search,searchScope]);
  // Every row gets the same callback objects for the whole session (so memoized rows stay untouched);
  // the latest handlers are looked up when a row is pressed.
- const rowActions=useRef<RowHandlers>({onOpen:()=>{},onBookmark:()=>{},onMore:()=>{}});
+ const rowActions=useRef<RowHandlers>({onOpen:()=>{},onBookmark:()=>{},onOriginal:()=>{},onShare:()=>{}});
  useLayoutEffect(()=>{
   rowActions.current={
    onOpen:a=>{void (isNewsArticle(a)||prefs.readingMode==='original'?openPublication(a):openDetail(a));},
    onBookmark:id=>{void toggleSaved(id);},
-   onMore:a=>moreOptions(a),
+   onOriginal:a=>openOriginal(a),
+   onShare:a=>{void sharePublication(a);},
   };
  });
  const rowHandlers=useMemo<RowHandlers>(()=>({
   onOpen:a=>rowActions.current.onOpen(a),
   onBookmark:id=>rowActions.current.onBookmark(id),
-  onMore:a=>rowActions.current.onMore(a),
+  onOriginal:a=>rowActions.current.onOriginal(a),
+  onShare:a=>rowActions.current.onShare(a),
  }),[]);
  const prefsRef=useRef(prefs);
  useLayoutEffect(()=>{prefsRef.current=prefs;},[prefs]);
@@ -570,7 +575,12 @@ export default function EconBrief(){
 
  const detailScreen=detail?<View style={{flex:1}}>
   <TopBar title={tr('details')} locale={lang} p={p} onBack={()=>{cancelSummary();setDetail(null);}}
-   action={<Pressable accessibilityRole="button" accessibilityLabel={tr(saved.includes(detail.id)?'cancelSave':'bookmark')} onPress={()=>void toggleSaved(detail.id)} style={{padding:10}}><Ionicons name={saved.includes(detail.id)?'bookmark':'bookmark-outline'} size={23} color={saved.includes(detail.id)?p.accent:p.text}/></Pressable>}/>
+   action={<View style={{flexDirection:'row',alignItems:'center'}}>
+    <Pressable accessibilityRole="button" accessibilityLabel={tr('sharePublication')} onPress={()=>void sharePublication(detail)}
+     style={{padding:10}}><Feather name="share-2" size={21} color={p.text}/></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={tr(saved.includes(detail.id)?'cancelSave':'bookmark')} onPress={()=>void toggleSaved(detail.id)}
+     style={{padding:10}}><Ionicons name={saved.includes(detail.id)?'bookmark':'bookmark-outline'} size={23} color={saved.includes(detail.id)?p.accent:p.text}/></Pressable>
+   </View>}/>
   <ScrollView contentContainerStyle={{paddingHorizontal:22,paddingBottom:50}}>
    <Text style={{fontSize:13,fontWeight:'800',color:p.accent,marginTop:20}}>
     {isNewsArticle(detail)?newsSourceLabel(detail,lang):agencyLabel(findAgency(detail.agency),lang)} · {isNewsArticle(detail)?tr(detail.channel==='finance'?'newsFinance':'newsEconomy'):channelLabel(findAgency(detail.agency)?.channels.find(c=>c.id===detail.channel),lang)}
@@ -600,7 +610,7 @@ export default function EconBrief(){
  const overlay=reader?<OriginalReader article={reader.article} original={reader.original} mode={reader.mode} p={p} locale={lang}
     textZoom={prefs.webTextZoom} onTextZoom={webTextZoom=>updatePrefs({webTextZoom})}
     bookmarked={savedSet.has(reader.article.id)} onBookmark={()=>void toggleSaved(reader.article.id)}
-    onAiSummary={()=>void openReaderSummary()}
+    onAiSummary={()=>void openReaderSummary()} onShare={()=>void sharePublication(reader.article)}
     onBack={()=>{cancelSummary();summarySheetRequest.current+=1;setSummarySheet(false);readerRequest.current+=1;setReader(null);}} onOpenWeb={()=>{readerRequest.current+=1;setReader(current=>current?{...current,mode:'web'}:null);}}
     onOpenPdf={()=>{readerRequest.current+=1;setReader(current=>current?.original?.kind==='pdf'?{...current,mode:'offline'}:current);}}/>
   :detail?detailScreen:null;

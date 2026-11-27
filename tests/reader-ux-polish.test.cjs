@@ -53,16 +53,16 @@ test('Startup defers native splash until preferences have loaded and uses stored
  assert.ok(plugin&&plugin[1].dark.backgroundColor&&plugin[1].backgroundColor);
 });
 
-test('Web reader switch mirrors highlighted PDF reader button with an accessible label',()=>{
+test('Web reader switch mirrors the neutral PDF reader button with an accessible label',()=>{
  const native=read('src/ui/original-reader.tsx');
  const web=native.slice(native.indexOf("{mode!=='web'?<Pressable"),native.indexOf(":null}",native.indexOf("{mode!=='web'?<Pressable"))+6);
  assert.match(web,/onPress=\{onOpenWeb\}/);
  assert.match(web,/minWidth:48,height:44/);
- assert.match(web,/<Feather name="globe" size=\{19\} color=\{p\.accent\}/);
- assert.match(web,/<Text style=\{\{fontSize:10,fontWeight:'800',color:p\.accent\}\}>Web<\/Text>/);
+ assert.match(web,/<Feather name="globe" size=\{19\} color=\{p\.text\}/);
+ assert.match(web,/<Text style=\{\{fontSize:10,fontWeight:'800',color:p\.text\}\}>Web<\/Text>/);
  const pdf=native.slice(native.indexOf("{mode==='web'&&original?.kind==='pdf'?"),native.indexOf(":null}",native.indexOf("{mode==='web'&&original?.kind==='pdf'?"))+6);
  assert.match(pdf,/minWidth:48,height:44/);
- assert.match(pdf,/fontSize:10,fontWeight:'800',color:p\.accent/);
+ assert.match(pdf,/fontSize:10,fontWeight:'800',color:p\.text/);
  assert.match(pdf,/>PDF<\/Text>/);
 });
 test('PDF WebView receives the exact native reader palette colors',()=>{

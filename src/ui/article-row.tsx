@@ -1,5 +1,5 @@
-import React from 'react';
-import {Pressable,View} from 'react-native';
+import React,{useRef,useState} from 'react';
+import {Pressable,View,useWindowDimensions} from 'react-native';
 import {Image} from 'expo-image';
 import {Text} from './scaled-text';
 import {Feather,Ionicons} from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import {isNewsArticle,newsSourceShort} from '../lib/news';
 import {channelLabel,t,type Locale} from '../lib/i18n';
 import type {Palette,TextSize} from './palette';
 import {articleFontSize} from './palette';
+import {ArticleActionsMenu,articleMenuPosition} from './article-actions-menu';
 
 export function dateCaption(date:string,locale:Locale='ko'){
  if(!date)return t(locale,'noDate');
@@ -20,11 +21,19 @@ export function dateCaption(date:string,locale:Locale='ko'){
 }
 
 // Memoized row: handlers receive the article, so the list can pass the same stable callbacks to every row.
-export const ArticleRow=React.memo(function ArticleRow({article,p,featured=false,bookmarked,showExcerpt,showThumbnail=true,compactTop=false,textSize,locale,onOpen,onBookmark,onMore}:{
+export const ArticleRow=React.memo(function ArticleRow({article,p,featured=false,bookmarked,showExcerpt,showThumbnail=true,compactTop=false,textSize,locale,onOpen,onBookmark,onOriginal,onShare}:{
  article:Article;p:Palette;featured?:boolean;bookmarked:boolean;showExcerpt:boolean;showThumbnail?:boolean;compactTop?:boolean;textSize:TextSize;locale:Locale;
- onOpen:(article:Article)=>void;onBookmark:(id:string)=>void;onMore:(article:Article)=>void;
+ onOpen:(article:Article)=>void;onBookmark:(id:string)=>void;onOriginal:(article:Article)=>void;onShare:(article:Article)=>void;
 }){
  const agency=AGENCIES.find(a=>a.id===article.agency);
+ const screen=useWindowDimensions();
+ const moreRef=useRef<React.ComponentRef<typeof Pressable>|null>(null);
+ const [menuPosition,setMenuPosition]=useState({left:0,top:0});
+ const [menuVisible,setMenuVisible]=useState(false);
+ const openMore=()=>{moreRef.current?.measureInWindow((x,y,width,height)=>{
+  setMenuPosition(articleMenuPosition(x,y,width,height,screen.width,screen.height));
+  setMenuVisible(true);
+ });};
  const channel=isNewsArticle(article)?t(locale,article.channel==='finance'?'newsFinance':'newsEconomy'):channelLabel(agency?.channels.find(c=>c.id===article.channel),locale)||article.channel;
  const img=showThumbnail?article.imageUrl:undefined;
  const titleSize=articleFontSize('normal')+(featured?3:0);
@@ -41,7 +50,10 @@ export const ArticleRow=React.memo(function ArticleRow({article,p,featured=false
  <Text style={{color:p.accent,fontWeight:'700'}}>{agency?.short||(isNewsArticle(article)?newsSourceShort(article):article.agency)}</Text>{'  ·  '+channel+'  ·  '+dateCaption(article.date,locale)}
  </Text>
  <Pressable onPress={e=>{e.stopPropagation();onBookmark(article.id);}} hitSlop={8} accessibilityRole="button" accessibilityLabel={t(locale,bookmarked?'cancelSave':'bookmark')} style={{paddingHorizontal:6,paddingVertical:5}}><Ionicons name={bookmarked?'bookmark':'bookmark-outline'} color={bookmarked?p.accent:p.muted} size={18}/></Pressable>
- <Pressable onPress={e=>{e.stopPropagation();onMore(article);}} hitSlop={8} accessibilityRole="button" accessibilityLabel={t(locale,'itemMenu')} style={{paddingHorizontal:7,paddingVertical:5}}><Feather name="more-horizontal" color={p.muted} size={20}/></Pressable>
+ <Pressable ref={moreRef} onPress={e=>{e.stopPropagation();openMore();}} hitSlop={8} accessibilityRole="button" accessibilityLabel={t(locale,'itemMenu')} style={{paddingHorizontal:7,paddingVertical:5}}><Feather name="more-horizontal" color={p.muted} size={20}/></Pressable>
  </View>
+ <ArticleActionsMenu visible={menuVisible} p={p} locale={locale} bookmarked={bookmarked}
+  left={menuPosition.left} top={menuPosition.top} onClose={()=>setMenuVisible(false)}
+  onBookmark={()=>onBookmark(article.id)} onOriginal={()=>onOriginal(article)} onShare={()=>onShare(article)}/>
  </Pressable>;
 });

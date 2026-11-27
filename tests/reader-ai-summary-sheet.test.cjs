@@ -15,7 +15,8 @@ test('PDF and Web share an accessible AI summary action at the top bar',()=>{
  assert.match(reader,/onAiSummary:\(\)=>void/);
  assert.match(reader,/onPress=\{onAiSummary\}/);
  assert.match(reader,/accessibilityLabel=\{english\?'Generate AI summary':'AI 요약 생성'\}/);
- assert.match(reader,/<Text style=\{\{fontSize:10,fontWeight:'800',color:p.accent\}\}>AI<\/Text>/);
+ assert.match(reader,/<MaterialCommunityIcons name="star-four-points-outline" size=\{24\} color=\{p\.text\}\/>/);
+ assert.doesNotMatch(reader,/AI<\/Text>/);
  const start=reader.indexOf('<TopBar title={pdf?');
  const end=reader.indexOf("mode==='loading'?",start);
  assert.ok(start>0&&end>start);

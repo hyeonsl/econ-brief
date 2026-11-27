@@ -34,7 +34,7 @@ const messages={
  sourceError:['수집 오류','Source error'], sourceErrorShort:['일부 채널에서 자료를 가져오지 못했습니다 ({count}) · 자세히','Some feeds failed ({count}) · Details'],
  noChannels:['선택한 자료 유형이 없습니다.','No publication types selected.'], saveFailed:['저장 실패','Unable to save'],
  officialUnavailable:['공식 사이트에 연결할 수 없습니다.','Unable to open the official website.'],
- itemMenu:['자료 메뉴','Publication options'], cancelSave:['저장 취소','Remove bookmark'], bookmark:['북마크에 저장','Save bookmark'], officialOpen:['공식 원문 보기','Open official publication'], close:['닫기','Close'],
+ itemMenu:['자료 메뉴','Publication options'], sharePublication:['자료 공유','Share publication'], shareFailed:['공유 실패','Unable to share'],  cancelSave:['저장 취소','Remove bookmark'], bookmark:['북마크에 저장','Save bookmark'], officialOpen:['공식 원문 보기','Open official publication'], close:['닫기','Close'],
  details:['자료 읽기','Read publication'], save:['저장','Save'], abstractTitle:['초록 · 피드 발췌','Abstract · Feed excerpt'],
  originalDownload:['원문 다운로드 · 앱에서 읽기','Download original · Read in app'],
  originalSaved:['저장된 원문 열기','Open saved original'],

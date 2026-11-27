@@ -7,7 +7,7 @@ import type {Article} from '../lib/sources';
 import type {Locale} from '../lib/i18n';
 import type {Palette,TextSize} from './palette';
 
-export type RowHandlers={onOpen:(a:Article)=>void;onBookmark:(id:string)=>void;onMore:(a:Article)=>void};
+export type RowHandlers={onOpen:(a:Article)=>void;onBookmark:(id:string)=>void;onOriginal:(a:Article)=>void;onShare:(a:Article)=>void};
 const keyOf=(a:Article)=>a.id;
 
 /**
@@ -22,7 +22,7 @@ export const ArticleList=React.memo(function ArticleList({data,p,saved,highlight
 }){
  const renderItem=useCallback(({item,index}:ListRenderItemInfo<Article>)=><ArticleRow article={item} p={p} featured={highlightTop&&index<2}
   bookmarked={saved.has(item.id)} compactTop={topInset>0&&index===0} showExcerpt={showExcerpt} showThumbnail={showThumbnail} textSize={textSize} locale={locale}
-  onOpen={handlers.onOpen} onBookmark={handlers.onBookmark} onMore={handlers.onMore}/>,
+  onOpen={handlers.onOpen} onBookmark={handlers.onBookmark} onOriginal={handlers.onOriginal} onShare={handlers.onShare}/>,
  [p,highlightTop,saved,topInset,showExcerpt,showThumbnail,textSize,locale,handlers]);
  return <FlatList data={data} keyExtractor={keyOf} renderItem={renderItem} extraData={saved} style={{flex:1}}
   showsVerticalScrollIndicator={false} nestedScrollEnabled
