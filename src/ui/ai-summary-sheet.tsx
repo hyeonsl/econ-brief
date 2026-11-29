@@ -2,6 +2,7 @@ import React,{useMemo,useRef} from 'react';
 import {ActivityIndicator,Animated,Modal,PanResponder,Pressable,ScrollView,View,useWindowDimensions} from 'react-native';
 import {Text} from './scaled-text';
 import {Feather} from '@expo/vector-icons';
+import {AiSparklesIcon} from './app-icons';
 import type {Palette} from './palette';
 import {t,type Locale} from '../lib/i18n';
 
@@ -32,7 +33,7 @@ export function AiSummarySheet({visible,p,locale,title,summary,status,busy,onClo
      <View style={{width:42,height:5,borderRadius:3,backgroundColor:p.muted,opacity:0.65}}/>
     </View>
     <View style={{paddingHorizontal:18,paddingBottom:12,flexDirection:'row',alignItems:'center',gap:10,borderBottomWidth:1,borderBottomColor:p.border}}>
-     <Feather name="cpu" size={21} color={p.accent}/>
+     <AiSparklesIcon size={22} color={p.accent}/>
      <View style={{flex:1}}>
       <Text style={{fontSize:18,fontWeight:'800',color:p.text}}>{t(locale,'aiSummarySheet')}</Text>
       <Text numberOfLines={1} style={{color:p.muted,fontSize:12,marginTop:4}}>{title}</Text>

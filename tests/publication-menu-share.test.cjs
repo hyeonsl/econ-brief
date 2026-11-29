@@ -64,9 +64,9 @@ test('Native share sheet is available in list, details and PDF/web viewer',()=>{
  assert.match(reader,/onShare:\(\)=>void/);
  assert.match(reader,/onPress=\{onShare\}/);
 });
-test('Reader AI is four-point star with no AI caption; PDF and Web buttons are neutral',()=>{
+test('Reader AI is a shared sparkle icon with no AI caption; PDF and Web buttons are neutral',()=>{
  const reader=read('src/ui/original-reader.tsx');
- assert.match(reader,/<MaterialCommunityIcons name="star-four-points-outline" size=\{24\} color=\{p\.text\}/);
+ assert.match(reader,/<AiSparklesIcon size=\{22\} color=\{p\.text\}/);
  assert.doesNotMatch(reader,/<Text[^>]*>AI<\/Text>/);
  assert.match(reader,/<Feather name="globe" size=\{19\} color=\{p\.text\}/);
  assert.match(reader,/<Feather name="file" size=\{19\} color=\{p\.text\}/);

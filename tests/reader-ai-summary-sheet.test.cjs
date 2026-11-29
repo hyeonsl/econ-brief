@@ -15,13 +15,14 @@ test('PDF and Web share an accessible AI summary action at the top bar',()=>{
  assert.match(reader,/onAiSummary:\(\)=>void/);
  assert.match(reader,/onPress=\{onAiSummary\}/);
  assert.match(reader,/accessibilityLabel=\{english\?'Generate AI summary':'AI 요약 생성'\}/);
- assert.match(reader,/<MaterialCommunityIcons name="star-four-points-outline" size=\{24\} color=\{p\.text\}\/>/);
+ assert.match(reader,/<AiSparklesIcon size=\{22\} color=\{p\.text\}\/>/);
  assert.doesNotMatch(reader,/AI<\/Text>/);
  const start=reader.indexOf('<TopBar title={pdf?');
  const end=reader.indexOf("mode==='loading'?",start);
  assert.ok(start>0&&end>start);
  const header=reader.slice(start,end);
- assert.ok(header.indexOf('onPress={onAiSummary}')<header.indexOf('onPress={onBookmark}'));
+ assert.ok(header.indexOf('onPress={onShare}')<header.indexOf('onPress={onBookmark}'));
+ assert.ok(header.indexOf('onPress={onBookmark}')<header.indexOf('onPress={onAiSummary}'));
  assert.ok(header.includes('onPress={onOpenWeb}'));
  assert.ok(header.includes('onPress={onOpenPdf}'));
 });

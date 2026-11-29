@@ -2,13 +2,14 @@
   "expo": {
     "name": "EconBrief",
     "slug": "econbrief",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "econbrief",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.econbrief.reader",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#F5F7FA",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -27,6 +27,7 @@ import {AISettings,FeedSettings,KeywordSettings,PreferenceSettings,SourceSetting
 import {getOfflineOriginal,saveOfflineOriginal,findPublicationPdf,offlineFile,type OfflineOriginal} from '../lib/offline-originals';
 import {OriginalReader} from '../ui/original-reader';
 import {AiSummarySheet} from '../ui/ai-summary-sheet';
+import {AiSparklesIcon} from '../ui/app-icons';
 import {publicationSharePayload} from '../lib/share-publication';
 import {CustomizeNewsSections} from '../ui/customize-news';
 import {resolveSummaryFormat,summaryFormatCacheId,CUSTOM_SUMMARY_FORMAT} from '../lib/summary-format';
@@ -568,7 +569,7 @@ export default function EconBrief(){
    <ActionRow title={tr('feedSettings')} p={p} icon="sliders" subtitle={tr('personalFeedHelp')} onPress={()=>navigate('feedSettings')}/>
    <ActionRow title={tr('homeSourcesAction')} p={p} icon="layers" onPress={()=>navigate('sourcesHome')}/>
    <ActionRow title={tr('preferences')} p={p} icon="settings" subtitle={tr('preferencesHelp')} onPress={()=>navigate('preferences')}/>
-   <ActionRow title={tr('aiSettingsAction')} p={p} icon="cpu" onPress={()=>navigate('ai')}/>
+   <ActionRow title={tr('aiSettingsAction')} p={p} aiIcon onPress={()=>navigate('ai')}/>
    <ActionRow title={tr('about')} p={p} icon="info" onPress={()=>navigate('about')}/>
   </ScrollView>
  </>;
@@ -595,7 +596,7 @@ export default function EconBrief(){
    <KeyValueLabel title={tr('abstractTitle')} p={p}/>
    <Text style={{fontSize:Math.max(15,articleFontSize('normal')-1),lineHeight:articleFontSize('normal')*1.6,color:p.text}}>{detail.description?formatAbstractForReading(detail.description):tr('noAbstract')}</Text>
    <View style={{marginTop:32,borderTopWidth:1,borderTopColor:p.border,paddingTop:21}}>
-    <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Feather name="cpu" size={22} color={p.accent}/><Text style={{fontSize:19,fontWeight:'800',color:p.text}}>{tr('aiHelper')}</Text></View>
+    <View style={{flexDirection:'row',alignItems:'center',gap:10}}><AiSparklesIcon size={22} color={p.accent}/><Text style={{fontSize:19,fontWeight:'800',color:p.text}}>{tr('aiHelper')}</Text></View>
     <Text style={{fontSize:12,lineHeight:20,color:p.muted,marginVertical:12}}>{tr('aiExcerptNotice')}</Text>
     <Text style={{fontSize:12,lineHeight:19,color:p.muted,marginBottom:8}}>{tr('aiReadingLimit')}</Text>
     {aiStatus?<Text style={{fontSize:13,fontWeight:'600',color:p.accent,marginVertical:8}}>{aiStatus}</Text>:null}

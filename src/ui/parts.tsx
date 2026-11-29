@@ -2,6 +2,7 @@ import React,{useEffect,useRef} from 'react';
 import {ScrollView,Pressable,View,StyleSheet} from 'react-native';
 import {Text} from './scaled-text';
 import {Feather} from '@expo/vector-icons';
+import {AiSparklesIcon} from './app-icons';
 import type {Palette} from './palette';
 import {t,type Locale} from '../lib/i18n';
 export const TITLE_BAR_HEIGHT=54;
@@ -37,9 +38,9 @@ export function UnderlineTabs({items,selected,onSelect,p,plus,plusLabel,small=fa
  {plus?<Pressable onPress={plus} accessibilityRole="button" accessibilityLabel={plusLabel||t(locale,'editSources')} style={{height:49,width:51,alignItems:'center',justifyContent:'center',}}><Feather name="plus" size={24} color={p.text}/></Pressable>:null}
  </View>;
 }
-export function ActionRow({title,p,onPress,subtitle,icon,end}: {title:string;p:Palette;onPress:()=>void;subtitle?:string;icon?:IconName;end?:React.ReactNode}){
+export function ActionRow({title,p,onPress,subtitle,icon,aiIcon=false,end}: {title:string;p:Palette;onPress:()=>void;subtitle?:string;icon?:IconName;aiIcon?:boolean;end?:React.ReactNode}){
  return <Pressable accessibilityRole="button" onPress={onPress} style={{minHeight:69,flexDirection:'row',alignItems:'center',gap:13,paddingVertical:15,borderBottomWidth:1,borderBottomColor:p.border}}>
- {icon?<Feather name={icon} size={21} color={p.muted}/>:null}
+ {aiIcon?<AiSparklesIcon size={21} color={p.muted}/>:icon?<Feather name={icon} size={21} color={p.muted}/>:null}
  <View style={{flex:1}}><Text style={{fontSize:16,fontWeight:'700',color:p.text}}>{title}</Text>{subtitle?<Text numberOfLines={2} style={{fontSize:12,color:p.muted,marginTop:5,lineHeight:18}}>{subtitle}</Text>:null}</View>
  {end||<Feather name="chevron-right" size={22} color={p.muted}/>}
  </Pressable>;

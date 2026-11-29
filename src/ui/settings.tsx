@@ -62,7 +62,7 @@ export function FeedSettings({prefs,p,onBack,onOpen}: {prefs:Prefs;p:Palette;onB
  <KeyValueLabel title={t(lang,'personalFeed')} description={t(lang,'personalFeedHelp')} p={p}/>
  <ActionRow title={t(lang,'feedSourcesAction')} subtitle={t(lang,'feedSourcesCount',{count:prefs.feedAgencies.length})} onPress={()=>onOpen('sourcesFeed')} p={p} icon="layers"/>
  <ActionRow title={t(lang,'keywords')} subtitle={prefs.keywords.join(' · ')||t(lang,'noneKeywords')} onPress={()=>onOpen('keywords')} p={p} icon="hash"/>
- <ActionRow title={t(lang,'aiProvider')} subtitle={t(lang,'aiProviderHelp')} onPress={()=>onOpen('ai')} p={p} icon="cpu"/>
+ <ActionRow title={t(lang,'aiProvider')} subtitle={t(lang,'aiProviderHelp')} onPress={()=>onOpen('ai')} p={p} aiIcon/>
  </ScrollView>
  </>;
 }

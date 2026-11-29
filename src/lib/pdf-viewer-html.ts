@@ -39,6 +39,8 @@ export function pdfViewerHtml(size:number,locale:Locale,dark:boolean,toolbarThem
  button svg{display:block;width:17px;height:17px;flex-shrink:0}
  button:disabled{opacity:.35}#position{font-size:12px;font-weight:400;color:${toolMuted};white-space:nowrap;flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis}#zoomLevel{border:0;min-width:39px;font-size:12px;font-weight:700;padding:0;color:${toolMuted}}
  #surface{height:calc(100vh - 40px);height:calc(100dvh - 40px);width:100%;padding:8px;overflow-x:auto;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:none}
+ /* In landscape the native reader header and this PDF toolbar are hidden. Keep full canvas height. */
+ @media (orientation:landscape){#tools{display:none!important}#surface{height:100vh!important;height:100dvh!important}}
  #page{display:none;margin:0 auto;background:#fff;box-shadow:0 1px 8px #0004;max-width:none!important;max-height:none!important;object-fit:fill}
  #status{text-align:center;padding:28px 16px;color:${dark?'#ddd':'#444'};font-size:15px;line-height:1.6}
  </style></head><body>

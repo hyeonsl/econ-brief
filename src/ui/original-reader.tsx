@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ActivityIndicator,Linking,Platform,Pressable,ScrollView,View} from 'react-native';
+import {ActivityIndicator,BackHandler,Linking,Platform,Pressable,ScrollView,StatusBar,View} from 'react-native';
 import {Text} from './scaled-text';
 import {WebView as NativeWebView,type WebViewMessageEvent} from 'react-native-webview';
 import type {AndroidWebViewProps} from 'react-native-webview/lib/WebViewTypes';
@@ -7,7 +7,8 @@ import type {AndroidWebViewProps} from 'react-native-webview/lib/WebViewTypes';
 // currently reduces platform-specific WebView props to never. Use Android props.
 type ReaderWebHandle={injectJavaScript:(script:string)=>void;goBack:()=>void;goForward:()=>void;reload:()=>void};
 const WebView=NativeWebView as unknown as React.ForwardRefExoticComponent<AndroidWebViewProps & React.RefAttributes<ReaderWebHandle>>;
-import {Feather,Ionicons,MaterialCommunityIcons} from '@expo/vector-icons';
+import {Feather,Ionicons} from '@expo/vector-icons';
+import {AiSparklesIcon} from './app-icons';
 import {FileMode} from 'expo-file-system';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import type {Article} from '../lib/sources';
@@ -74,6 +75,13 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
  const [pdfRotation,setPdfRotation]=useState(0);
  const orientationRequest=useRef(0);
  const pdf=mode==='offline'&&original?.kind==='pdf';
+ const pdfLandscape=pdf&&pdfRotation%2===1;
+ // Landscape has no header or PDF toolbar; Android Back first restores portrait.
+ useEffect(()=>{
+  if(!pdfLandscape)return;
+  const handler=BackHandler.addEventListener('hardwareBackPress',()=>{setPdfRotation(0);return true;});
+  return()=>handler.remove();
+ },[pdfLandscape]);
  useEffect(()=>{
   const request=++orientationRequest.current;
   const lock=pdf?PDF_ORIENTATION_CYCLE[pdfRotation]:ScreenOrientation.OrientationLock.PORTRAIT_UP;
@@ -118,17 +126,21 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
    <Feather name={name} color={p.text} size={17}/>
   </Pressable>;
  return <View style={{flex:1,backgroundColor:p.background}}>
-  <TopBar title={pdf?'PDF':english?'Original document':'원문 읽기'} p={p} onBack={onBack} locale={locale}
+  <StatusBar hidden={pdfLandscape}/>
+  {!pdfLandscape?<TopBar title={pdf?'PDF':english?'Original document':'원문 읽기'} p={p} onBack={onBack} locale={locale}
    action={<View style={{flexDirection:'row',alignItems:'center'}}>
-    <Pressable accessibilityRole="button" accessibilityLabel={english?'Generate AI summary':'AI 요약 생성'} onPress={onAiSummary}
-     style={{minWidth:48,height:44,alignItems:'center',justifyContent:'center'}}>
-     <MaterialCommunityIcons name="star-four-points-outline" size={24} color={p.text}/>
+    {/* Read Publication header order: Share, Bookmark. Reader adds AI and source switch after them. */}
+    <Pressable accessibilityRole="button" accessibilityLabel={t(locale,'sharePublication')} onPress={onShare}
+     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}>
+     <Feather name="share-2" size={20} color={p.text}/>
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={english?(bookmarked?'Remove bookmark':'Bookmark and save original'):(bookmarked?'북마크 해제':'북마크 및 원문 저장')} onPress={onBookmark}
-     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}><Ionicons name={bookmarked?'bookmark':'bookmark-outline'} size={20} color={bookmarked?p.accent:p.text}/></Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel={t(locale,'sharePublication')} onPress={onShare}
-     style={{width:40,height:44,alignItems:'center',justifyContent:'center'}}>
-     <Feather name="share-2" size={19} color={p.text}/>
+     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}>
+     <Ionicons name={bookmarked?'bookmark':'bookmark-outline'} size={21} color={bookmarked?p.accent:p.text}/>
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={english?'Generate AI summary':'AI 요약 생성'} onPress={onAiSummary}
+     style={{width:42,height:44,alignItems:'center',justifyContent:'center'}}>
+     <AiSparklesIcon size={22} color={p.text}/>
     </Pressable>
     {mode!=='web'?<Pressable accessibilityRole="button" accessibilityLabel={english?'Open official website':'공식 웹사이트 열기'} onPress={onOpenWeb}
      style={{minWidth:48,height:44,alignItems:'center',justifyContent:'center',gap:0}}>
@@ -139,7 +151,7 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
      style={{minWidth:48,height:44,alignItems:'center',justifyContent:'center',gap:0}}>
      <Feather name="file" size={19} color={p.text}/><Text style={{fontSize:10,fontWeight:'800',color:p.text}}>PDF</Text>
     </Pressable>:null}
-   </View>}/>
+   </View>}/>:null}
   {mode==='loading'?<View style={{flex:1,alignItems:'center',justifyContent:'center',paddingHorizontal:22,gap:15}}>
    <ActivityIndicator size="large" color={p.accent}/>
    <Text style={{color:p.text,fontWeight:'700',fontSize:15,textAlign:'center'}}>{english?'Checking the original publication…':'공식 원문을 확인하는 중…'}</Text>
@@ -162,6 +174,14 @@ export function OriginalReader({article,original,p,locale,mode='offline',onBack,
     onShouldStartLoadWithRequest={request=>request.url.startsWith('about:')||request.url.startsWith('blob:')||request.url.startsWith('data:')}
     onMessage={handlePdfMessage} onError={event=>setError(event.nativeEvent.description)}
     style={{flex:1,backgroundColor:p.background}} mixedContentMode="never" allowFileAccess={false}/>
+    {pdfLandscape?<Pressable accessibilityRole="button"
+     accessibilityLabel={english?'Return to portrait PDF view':'PDF 세로 보기로 복귀'}
+     onPress={()=>setPdfRotation(0)} hitSlop={12}
+     style={{position:'absolute',right:12,bottom:14,width:42,height:42,borderRadius:22,
+      borderWidth:1,borderColor:p.border,backgroundColor:p.surface,opacity:0.9,
+      alignItems:'center',justifyContent:'center',elevation:3}}>
+     <Feather name="smartphone" size={21} color={p.text}/>
+    </Pressable>:null}
   </View>:original?.kind==='page'?<ScrollView contentContainerStyle={{paddingHorizontal:20,paddingBottom:50}}>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,marginTop:10}}>
     <Text style={{fontWeight:'700',fontSize:14,color:p.accent,flex:1}}>{english?'Saved official page text':'저장된 공식 페이지 텍스트'}</Text>
